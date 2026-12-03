@@ -25,7 +25,7 @@ jobs:
       - name: Проверить, что тег совпадает с версией манифеста
         run: |
           tag="${GITHUB_REF_NAME}"
-          version=$(node -p "require('./plugin/manifest.json').version")
+          version=$(node -p "require('./manifest.json').version")
           if [ "$tag" != "$version" ]; then
             echo "Тег $tag не совпадает с версией манифеста $version" >&2
             exit 1
@@ -43,6 +43,6 @@ jobs:
         with:
           files: |
             plugin/main.js
-            plugin/manifest.json
+            manifest.json
             plugin/styles.css
           fail_on_unmatched_files: true

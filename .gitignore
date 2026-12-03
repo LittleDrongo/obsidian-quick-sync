@@ -22,6 +22,7 @@ plugin/node_modules/
 plugin/.tmp/
 plugin/main.js
 plugin/main.js.map
+plugin/manifest.json
 plugin/*.zip
 plugin/.data/
 node_modules/

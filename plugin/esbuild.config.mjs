@@ -1,4 +1,5 @@
 import esbuild from "esbuild";
+import fs from "node:fs";
 import process from "process";
 import builtins from "builtin-modules";
 
@@ -8,6 +9,11 @@ Quick Sync — плагин синхронизации Obsidian.
 */`;
 
 const production = process.argv[2] === "production";
+
+// Источник истины — manifest.json в корне репозитория: его читает каталог
+// Obsidian. Для локальной установки плагину нужна копия рядом с main.js,
+// поэтому сборка кладёт её сюда сама.
+fs.copyFileSync("../manifest.json", "manifest.json");
 
 const context = await esbuild.context({
   banner: { js: banner },
