@@ -26,6 +26,10 @@ func TestRenderPreviews(t *testing.T) {
 	if err != nil {
 		t.Fatalf("стили: %v", err)
 	}
+	js, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "panel.js"))
+	if err != nil {
+		t.Fatalf("скрипт: %v", err)
+	}
 
 	dir := filepath.Join("..", "..", ".tmp", "preview")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -42,15 +46,15 @@ func TestRenderPreviews(t *testing.T) {
 		AdminUsers: []adminUserRow{
 			{
 				ID: "1", Login: "little-drongo@outlook.com", IsAdmin: true,
-				Created: "01.12.2026", Used: "10.1 МБ", Quota: "100 ГБ",
+				Created: "01.12.2026", CreatedISO: "2026-12-01T10:15:00+03:00", Used: "10.1 МБ", Quota: "100 ГБ",
 				QuotaBytes: 100 << 30, QuotaGB: 100, QuotaText: "100", Percent: 0,
 			},
 			{
-				ID: "2", Login: "anna", Created: "02.12.2026",
+				ID: "2", Login: "anna", Created: "02.12.2026", CreatedISO: "2026-12-02T18:40:00+03:00",
 				Used: "48.7 ГБ", Quota: "50 ГБ", QuotaGB: 50, QuotaText: "50", Percent: 97,
 			},
 			{
-				ID: "3", Login: "guest", Created: "03.12.2026",
+				ID: "3", Login: "guest", Created: "03.12.2026", CreatedISO: "2026-12-03T09:05:00+03:00",
 				Used: "0 B", Quota: "100 ГБ", QuotaGB: 100, QuotaText: "100", Percent: 0,
 			},
 		},
@@ -75,7 +79,7 @@ func TestRenderPreviews(t *testing.T) {
 				{ID: "d2", Name: "Телефон", CreatedAt: time.Now()},
 			},
 			Commits: []commitView{
-				{Device: "PC · Windows", Created: "03.12, 13:15", Files: 120, Added: 3, Modified: 2, Deleted: 1, Bytes: "12 КБ"},
+				{Device: "PC · Windows", Created: "03.12, 13:15", CreatedISO: "2026-12-03T13:15:00+03:00", Files: 120, Added: 3, Modified: 2, Deleted: 1, Bytes: "12 КБ"},
 			},
 		},
 	}
@@ -89,6 +93,12 @@ func TestRenderPreviews(t *testing.T) {
 			buf.String(),
 			`<link rel="stylesheet" href="/static/style.css">`,
 			"<style>\n"+string(css)+"\n</style>",
+			1,
+		)
+		html = strings.Replace(
+			html,
+			`<script src="/static/panel.js" defer></script>`,
+			"<script>\n"+string(js)+"\n</script>",
 			1,
 		)
 		target := filepath.Join(dir, page)

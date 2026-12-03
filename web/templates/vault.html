@@ -52,8 +52,8 @@
     {{range .Devices}}
       <tr>
         <td>{{.Name}}</td>
-        <td class="muted">{{dt .CreatedAt}}</td>
-        <td class="muted">{{dt .LastSeen}}</td>
+        <td class="muted">{{if .CreatedAt.IsZero}}—{{else}}<time data-format="datetime" datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{dt .CreatedAt}}</time>{{end}}</td>
+        <td class="muted">{{if .LastSeen.IsZero}}—{{else}}<time data-format="datetime" datetime="{{.LastSeen.Format "2006-01-02T15:04:05Z07:00"}}">{{dt .LastSeen}}</time>{{end}}</td>
         <td>{{if .RevokedAt}}<span class="bad">отозвано</span>{{else}}<span class="good">активно</span>{{end}}</td>
         <td class="right">
           {{if not .RevokedAt}}
@@ -79,7 +79,7 @@
     <tbody>
     {{range .Commits}}
       <tr>
-        <td class="mono small">{{.Created}}</td>
+        <td class="mono small"><time data-format="datetime" datetime="{{.CreatedISO}}">{{.Created}}</time></td>
         <td>{{.Device}}</td>
         <td>{{.Files}}</td>
         <td class="muted small">+{{.Added}} ~{{.Modified}} −{{.Deleted}}</td>

@@ -43,6 +43,7 @@ type adminUserRow struct {
 	Login      string
 	IsAdmin    bool
 	Created    string
+	CreatedISO string
 	Used       string
 	UsedBytes  int64
 	Quota      string
@@ -63,6 +64,7 @@ type commitView struct {
 	ID        string
 	Device    string
 	Created   string
+	CreatedISO string
 	Files     int
 	Added     int
 	Modified  int
@@ -454,6 +456,7 @@ func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, message str
 			Login:      user.Login,
 			IsAdmin:    user.IsAdmin,
 			Created:    user.CreatedAt.Local().Format("02.01.2006"),
+			CreatedISO: user.CreatedAt.Format(time.RFC3339),
 			Used:       humanBytes(used),
 			UsedBytes:  used,
 			Quota:      humanBytes(quota),
@@ -528,9 +531,10 @@ func toCommitView(c *model.Commit, names map[string]string) commitView {
 		device = "устройство"
 	}
 	return commitView{
-		ID:        shortID(c.ID),
-		Device:    device,
-		Created:   c.CreatedAt.Local().Format("02.01.2006 15:04"),
+		ID:         shortID(c.ID),
+		Device:     device,
+		Created:    c.CreatedAt.Local().Format("02.01.2006 15:04"),
+		CreatedISO: c.CreatedAt.Format(time.RFC3339),
 		Files:     stats.Files,
 		Added:     stats.Added,
 		Modified:  stats.Modified,

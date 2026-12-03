@@ -31,7 +31,7 @@
           <span class="user-login">{{.Login}}</span>
           {{if .IsAdmin}}<span class="badge">админ</span>{{end}}
         </div>
-        <div class="user-meta">создан {{.Created}}</div>
+        <div class="user-meta">создан <time data-format="date" datetime="{{.CreatedISO}}">{{.Created}}</time></div>
       </div>
 
       <div class="user-usage">
