@@ -42,6 +42,21 @@ function sanitizeName(value: string): string {
   return value.replace(/[\\/:*?"<>|]/g, "-").slice(0, 60) || t("sync.deviceFallback");
 }
 
+/** Совпадает ли содержимое двух манифестов (по хэшам открытого текста). */
+function sameContent(a: Record<string, FileEntry>, b: Record<string, FileEntry>): boolean {
+  const keysA = Object.keys(a);
+  if (keysA.length !== Object.keys(b).length) return false;
+  for (const key of keysA) {
+    if (a[key]?.h !== b[key]?.h) return false;
+  }
+  return true;
+}
+
+/** Все ли записи манифеста знают адрес блоба. */
+function hasBlobAddresses(manifest: Manifest): boolean {
+  return Object.values(manifest.files).every((entry) => Boolean(entry.b));
+}
+
 export class SyncEngine {
   /** Пока true, события vault игнорируются: мы сами пишем файлы. */
   suppress = false;
@@ -163,6 +178,8 @@ export class SyncEngine {
         if (!this.polling || this.stopped) return;
         if (head.commit && head.commit !== this.plugin.settings.baseCommit) {
           await this.run("long-poll");
+          // Ошибка синхронизации: не долбим сервер раз в секунду, ждём.
+          if (this.plugin.settings.lastError) await sleep(30000);
         }
       } catch {
         await sleep(15000);
@@ -261,6 +278,24 @@ export class SyncEngine {
         await api.putBlob(settings.vaultId, upload.ctHash, upload.bytes);
         bytes += upload.bytes.length;
       }
+    }
+
+    // После слияния содержимое может совпасть с головой сервера — тогда
+    // коммитить нечего, достаточно догнать голову. Без этой проверки два
+    // устройства бесконечно отвечают друг другу пустыми merge-коммитами.
+    if (remote && hasBlobAddresses(remote) && sameContent(files, remote.files)) {
+      settings.baseCommit = head.commit;
+      settings.baseManifest = remote;
+      return {
+        changed: false,
+        files: Object.keys(files).length,
+        added: 0,
+        modified: 0,
+        deleted: 0,
+        conflicts,
+        bytes,
+        commitId: head.commit,
+      };
     }
 
     const manifest: Manifest = { v: 1, files };
