@@ -1,8 +1,8 @@
 /** Вкладка настроек: подключение, расписание и язык интерфейса. */
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
 import { t } from "./i18n";
 import type QuickSyncPlugin from "./main";
-import { JournalModal, PairModal } from "./ui";
+import { JournalModal, ConfirmModal, PairModal } from "./ui";
 
 export class QuickSyncSettingTab extends PluginSettingTab {
   constructor(
@@ -51,17 +51,17 @@ export class QuickSyncSettingTab extends PluginSettingTab {
       return;
     }
 
-    const info = containerEl.createEl("div", { cls: "qs-info" });
-    info.createEl("div", { text: `${t("settings.server")}: ${settings.serverUrl}` });
-    info.createEl("div", { text: `${t("settings.vault")}: ${settings.vaultName || settings.vaultId}` });
-    info.createEl("div", { text: `${t("settings.device")}: ${settings.deviceName}` });
-    info.createEl("div", {
+    const info = containerEl.createDiv({ cls: "qs-info" });
+    info.createDiv({ text: `${t("settings.server")}: ${settings.serverUrl}` });
+    info.createDiv({ text: `${t("settings.vault")}: ${settings.vaultName || settings.vaultId}` });
+    info.createDiv({ text: `${t("settings.device")}: ${settings.deviceName}` });
+    info.createDiv({
       text: settings.lastSync
         ? `${t("settings.lastSync")}: ${new Date(settings.lastSync).toLocaleString()}`
         : t("settings.neverSynced"),
     });
     if (settings.lastError) {
-      info.createEl("div", { cls: "qs-error", text: `${t("settings.error")}: ${settings.lastError}` });
+      info.createDiv({ cls: "qs-error", text: `${t("settings.error")}: ${settings.lastError}` });
     }
 
     new Setting(containerEl)
@@ -149,24 +149,137 @@ export class QuickSyncSettingTab extends PluginSettingTab {
         button
           .setButtonText(t("settings.unpairButton"))
           .setClass("mod-warning")
-          .onClick(async () => {
-            if (!window.confirm(t("settings.unpairConfirm"))) return;
-            settings.deviceToken = "";
-            settings.deviceId = "";
-            settings.vaultId = "";
-            settings.vaultName = "";
-            settings.serverUrl = "";
-            settings.masterKey = "";
-            settings.baseCommit = "";
-            settings.baseManifest = null;
-            settings.cache = {};
-            await this.plugin.saveSettings();
-            this.plugin.setStatus(t("status.notPaired"));
-            this.plugin.engine.applyInterval();
-            this.plugin.notifyUI();
-            new Notice(t("settings.unpaired"));
-            this.display();
+          .onClick(() => {
+            new ConfirmModal(this.app, t("settings.unpairConfirm"), () => {
+              void this.unpair();
+            }).open();
           }),
       );
+  }
+
+  /**
+   * Декларативное описание настроек: Obsidian 1.13+ строит вкладку из него и
+   * индексирует её в поиске. display() остаётся для более старых версий.
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const settings = this.plugin.settings;
+    const items: SettingDefinitionItem[] = [
+      {
+        name: t("settings.language"),
+        desc: t("settings.languageDesc"),
+        control: {
+          type: "dropdown",
+          key: "language",
+          options: {
+            auto: t("settings.langAuto"),
+            ru: t("settings.langRu"),
+            en: t("settings.langEn"),
+            zh: t("settings.langZh"),
+          },
+        },
+      },
+    ];
+
+    if (!settings.deviceToken) {
+      items.push({
+        name: t("settings.pair"),
+        desc: t("settings.notPaired"),
+        action: () => new PairModal(this.app, this.plugin).open(),
+      });
+      return items;
+    }
+
+    items.push(
+      {
+        name: t("settings.syncNow"),
+        desc: t("settings.syncNowDesc"),
+        action: () => void this.plugin.engine.run("manual"),
+      },
+      {
+        name: t("settings.journal"),
+        action: () => new JournalModal(this.app, this.plugin).open(),
+      },
+      {
+        name: t("settings.syncOnStart"),
+        desc: t("settings.syncOnStartDesc"),
+        control: { type: "toggle", key: "syncOnStart" },
+      },
+      {
+        name: t("settings.poll"),
+        desc: t("settings.pollDesc"),
+        control: { type: "toggle", key: "autoPoll" },
+      },
+      {
+        name: t("settings.interval"),
+        desc: t("settings.intervalDesc"),
+        control: { type: "number", key: "intervalValue", defaultValue: 0 },
+      },
+      {
+        name: t("settings.intervalUnit"),
+        control: {
+          type: "dropdown",
+          key: "intervalUnit",
+          options: {
+            seconds: t("settings.unitSeconds"),
+            minutes: t("settings.unitMinutes"),
+            hours: t("settings.unitHours"),
+          },
+        },
+      },
+      {
+        name: t("settings.excludes"),
+        desc: t("settings.excludesDesc"),
+        control: {
+          type: "textarea",
+          key: "excludes",
+          placeholder: t("settings.excludesPlaceholder"),
+          rows: 3,
+        },
+      },
+      {
+        name: t("settings.unpair"),
+        desc: t("settings.unpairDesc"),
+        action: () =>
+          new ConfirmModal(this.app, t("settings.unpairConfirm"), () => {
+            void this.unpair();
+          }).open(),
+      },
+    );
+    return items;
+  }
+
+  /** Сохраняет значение и дёргает побочные эффекты настроек. */
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    await super.setControlValue(key, value);
+    if (key === "intervalValue" || key === "intervalUnit") {
+      this.plugin.engine.applyInterval();
+    }
+    if (key === "autoPoll" && value === true) {
+      this.plugin.engine.startPolling();
+    }
+    if (key === "language") {
+      this.plugin.applyLanguage();
+      this.update();
+    }
+    this.plugin.notifyUI();
+  }
+
+  private async unpair(): Promise<void> {
+    const settings = this.plugin.settings;
+    settings.deviceToken = "";
+    settings.deviceId = "";
+    settings.vaultId = "";
+    settings.vaultName = "";
+    settings.serverUrl = "";
+    settings.masterKey = "";
+    settings.baseCommit = "";
+    settings.baseManifest = null;
+    settings.cache = {};
+    await this.plugin.saveSettings();
+    this.plugin.setStatus(t("status.notPaired"));
+    this.plugin.engine.applyInterval();
+    this.plugin.notifyUI();
+    new Notice(t("settings.unpaired"));
+    this.display();
   }
 }

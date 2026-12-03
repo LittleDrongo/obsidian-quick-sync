@@ -95,9 +95,9 @@ export class PairModal extends Modal {
     });
     this.deviceEl.addClass("qs-wide");
 
-    this.statusEl = contentEl.createEl("div", { cls: "qs-status" });
+    this.statusEl = contentEl.createDiv({ cls: "qs-status" });
 
-    const buttons = contentEl.createEl("div", { cls: "qs-buttons" });
+    const buttons = contentEl.createDiv({ cls: "qs-buttons" });
     const cancel = buttons.createEl("button", { text: t("common.cancel") });
     cancel.addEventListener("click", () => this.close());
     this.submitEl = buttons.createEl("button", { text: t("pair.submit"), cls: "mod-cta" });
@@ -236,20 +236,51 @@ export class RecoveryModal extends Modal {
     contentEl.empty();
     contentEl.createEl("h2", { text: t("recovery.title") });
     contentEl.createEl("p", { text: t("recovery.desc"), cls: "qs-muted" });
-    const grid = contentEl.createEl("div", { cls: "qs-words" });
+    const grid = contentEl.createDiv({ cls: "qs-words" });
     this.mnemonic.split(" ").forEach((word, index) => {
-      const cell = grid.createEl("span", { cls: "qs-word" });
+      const cell = grid.createSpan({ cls: "qs-word" });
       cell.createEl("b", { text: String(index + 1) });
-      cell.createEl("span", { text: word });
+      cell.createSpan({ text: word });
     });
 
-    const buttons = contentEl.createEl("div", { cls: "qs-buttons" });
+    const buttons = contentEl.createDiv({ cls: "qs-buttons" });
     const copy = buttons.createEl("button", { text: t("recovery.copy") });
     copy.addEventListener("click", () => {
       void navigator.clipboard.writeText(this.mnemonic).then(() => new Notice(t("recovery.copied")));
     });
     const done = buttons.createEl("button", { text: t("recovery.done"), cls: "mod-cta" });
     done.addEventListener("click", () => this.close());
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+export class ConfirmModal extends Modal {
+  constructor(
+    app: App,
+    private readonly message: string,
+    private readonly onConfirm: () => void,
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("p", { text: this.message });
+    const buttons = contentEl.createDiv({ cls: "qs-buttons" });
+    const cancel = buttons.createEl("button", { text: t("common.cancel") });
+    cancel.addEventListener("click", () => this.close());
+    const confirm = buttons.createEl("button", {
+      text: t("common.confirm"),
+      cls: "mod-warning",
+    });
+    confirm.addEventListener("click", () => {
+      this.close();
+      this.onConfirm();
+    });
   }
 
   onClose(): void {
@@ -271,7 +302,7 @@ export class JournalModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("h2", { text: t("journal.title") });
-    this.listEl = contentEl.createEl("div", { cls: "qs-journal" });
+    this.listEl = contentEl.createDiv({ cls: "qs-journal" });
     this.listEl.setText(t("common.loading"));
     void this.load();
   }
@@ -294,11 +325,11 @@ export class JournalModal extends Modal {
         return;
       }
       for (const commit of commits) {
-        const row = this.listEl.createEl("div", { cls: "qs-commit" });
-        const head = row.createEl("div", { cls: "qs-commit-head" });
+        const row = this.listEl.createDiv({ cls: "qs-commit" });
+        const head = row.createDiv({ cls: "qs-commit-head" });
         const date = new Date(commit.created_at);
         head.createEl("b", { text: commit.device });
-        head.createEl("span", {
+        head.createSpan({
           text: `${date.toLocaleDateString()} ${date.toLocaleTimeString([], {
             hour: "2-digit",
             minute: "2-digit",
@@ -313,7 +344,7 @@ export class JournalModal extends Modal {
         ];
         if (stats.conflicts) parts.push(t("journal.conflicts", { count: stats.conflicts }));
         if (commit.parents.length > 1) parts.push(t("journal.merge"));
-        row.createEl("div", { cls: "qs-commit-stats", text: parts.join(" · ") });
+        row.createDiv({ cls: "qs-commit-stats", text: parts.join(" · ") });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

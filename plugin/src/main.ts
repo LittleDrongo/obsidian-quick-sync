@@ -57,8 +57,8 @@ export default class QuickSyncPlugin extends Plugin {
     this.registerDomEvent(window, "focus", () => {
       if (this.settings.deviceToken) this.engine.schedule("focus", 800);
     });
-    this.registerDomEvent(document, "visibilitychange", () => {
-      if (document.visibilityState === "visible" && this.settings.deviceToken) {
+    this.registerDomEvent(activeDocument, "visibilitychange", () => {
+      if (activeDocument.visibilityState === "visible" && this.settings.deviceToken) {
         this.engine.schedule("visible", 800);
         this.engine.startPolling();
       }
@@ -110,7 +110,8 @@ export default class QuickSyncPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const stored = (await this.loadData()) as Partial<QuickSyncSettings> | null;
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, stored ?? {});
   }
 
   async saveSettings(): Promise<void> {

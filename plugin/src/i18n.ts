@@ -1,5 +1,5 @@
 /** Локализация интерфейса: русский, английский, китайский (упрощённый). */
-import { getLanguage } from "obsidian";
+import { getLanguage, requireApiVersion } from "obsidian";
 
 export type Lang = "ru" | "en" | "zh";
 
@@ -7,6 +7,7 @@ type Dict = Record<string, string>;
 
 const ru: Dict = {
   "common.cancel": "Отмена",
+  "common.confirm": "Подтвердить",
   "common.loading": "загрузка…",
 
   "command.syncNow": "Синхронизировать сейчас",
@@ -67,6 +68,7 @@ const ru: Dict = {
   "settings.unitSeconds": "секунд",
   "settings.unitMinutes": "минут",
   "settings.unitHours": "часов",
+  "settings.intervalUnit": "Единица",
   "settings.excludes": "Исключения",
   "settings.excludesDesc": "Пути или маски (*.tmp), по одному на строку. Служебная папка Obsidian не синхронизируется всегда.",
   "settings.excludesPlaceholder": "*.tmp\nАрхив/",
@@ -137,6 +139,7 @@ const ru: Dict = {
 
 const en: Dict = {
   "common.cancel": "Cancel",
+  "common.confirm": "Confirm",
   "common.loading": "loading…",
 
   "command.syncNow": "Sync now",
@@ -197,6 +200,7 @@ const en: Dict = {
   "settings.unitSeconds": "seconds",
   "settings.unitMinutes": "minutes",
   "settings.unitHours": "hours",
+  "settings.intervalUnit": "Unit",
   "settings.excludes": "Exclusions",
   "settings.excludesDesc": "Paths or masks (*.tmp), one per line. The Obsidian config folder is always skipped.",
   "settings.excludesPlaceholder": "*.tmp\nArchive/",
@@ -267,6 +271,7 @@ const en: Dict = {
 
 const zh: Dict = {
   "common.cancel": "取消",
+  "common.confirm": "确认",
   "common.loading": "加载中…",
 
   "command.syncNow": "立即同步",
@@ -327,6 +332,7 @@ const zh: Dict = {
   "settings.unitSeconds": "秒",
   "settings.unitMinutes": "分钟",
   "settings.unitHours": "小时",
+  "settings.intervalUnit": "单位",
   "settings.excludes": "排除规则",
   "settings.excludesDesc": "路径或通配符（*.tmp），每行一个。Obsidian 配置目录始终不同步。",
   "settings.excludesPlaceholder": "*.tmp\nArchive/",
@@ -410,6 +416,8 @@ export function normalizeLang(value: string): Lang {
 /** Язык по настройке: "auto" — как в Obsidian. */
 export function resolveLang(setting: string): Lang {
   if (setting && setting !== "auto") return normalizeLang(setting);
+  // getLanguage появился в 1.8.7; на более старых сборках остаёмся на английском.
+  if (!requireApiVersion("1.8.7")) return "en";
   try {
     return normalizeLang(getLanguage());
   } catch {

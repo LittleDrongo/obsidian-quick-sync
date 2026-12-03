@@ -118,7 +118,7 @@ export class SyncView extends ItemView {
     head.createSpan({ cls: `qs-dot ${this.statusClass()}` });
     const headText = head.createDiv({ cls: "qs-view-head-text" });
     headText.createEl("b", { text: this.statusTitle() });
-    headText.createEl("div", { cls: "qs-view-sub", text: this.statusDetail() });
+    headText.createDiv({ cls: "qs-view-sub", text: this.statusDetail() });
 
     if (!settings.deviceToken) {
       const pair = root.createEl("button", { text: t("view.connect"), cls: "mod-cta qs-block" });
@@ -137,7 +137,7 @@ export class SyncView extends ItemView {
     const journal = actions.createEl("button", { text: t("view.journal") });
     journal.onclick = () => new JournalModal(this.app, this.plugin).open();
 
-    root.createEl("div", { cls: "qs-view-section", text: t("view.connection") });
+    root.createDiv({ cls: "qs-view-section", text: t("view.connection") });
     this.row(root, t("view.server"), settings.serverUrl.replace(/^https?:\/\//, ""));
     this.row(root, t("view.vault"), settings.vaultName || settings.vaultId.slice(0, 8));
     this.row(root, t("view.device"), settings.deviceName);
@@ -148,17 +148,17 @@ export class SyncView extends ItemView {
       settings.baseCommit ? settings.baseCommit.slice(0, 8) : t("view.noCommits"),
     );
 
-    root.createEl("div", { cls: "qs-view-section", text: t("view.cloud") });
+    root.createDiv({ cls: "qs-view-section", text: t("view.cloud") });
     if (this.loading && this.commits === null) {
-      root.createEl("div", { cls: "qs-view-sub", text: t("common.loading") });
+      root.createDiv({ cls: "qs-view-sub", text: t("common.loading") });
       return;
     }
     if (this.loadError) {
-      root.createEl("div", { cls: "qs-view-error", text: this.loadError });
+      root.createDiv({ cls: "qs-view-error", text: this.loadError });
       return;
     }
     if (!this.commits || this.commits.length === 0) {
-      root.createEl("div", { cls: "qs-view-sub", text: t("view.emptyHistory") });
+      root.createDiv({ cls: "qs-view-sub", text: t("view.emptyHistory") });
       return;
     }
 
@@ -176,7 +176,7 @@ export class SyncView extends ItemView {
       this.row(root, t("view.type"), t("view.merge"));
     }
     if (stats.conflicts) {
-      root.createEl("div", { cls: "qs-view-warn", text: t("view.conflicts", { count: stats.conflicts }) });
+      root.createDiv({ cls: "qs-view-warn", text: t("view.conflicts", { count: stats.conflicts }) });
     }
   }
 }

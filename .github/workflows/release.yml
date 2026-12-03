@@ -38,6 +38,7 @@ jobs:
         run: |
           npm ci
           npm run typecheck
+          npm run lint
           npm run build
 
       - name: Подтвердить происхождение артефактов

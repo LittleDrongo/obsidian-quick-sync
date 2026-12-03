@@ -77,7 +77,7 @@ export async function deriveKek(password: string, kdf: KdfParams): Promise<Uint8
     hashLength: 32,
     outputType: "binary",
   });
-  return derived as Uint8Array;
+  return derived;
 }
 
 /** Заворачивает мастер-ключ паролем. */

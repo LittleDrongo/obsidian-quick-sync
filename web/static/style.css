@@ -18,7 +18,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   display: flex;
   min-height: 100vh;
   flex-direction: column;
@@ -107,7 +107,7 @@ h2 { font-size: 17px; margin: 0 0 14px; font-weight: 600; }
 
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.mono { font-family: SFMono-Regular, Menlo, Consolas, monospace; }
 .bad { color: var(--bad); }
 .good { color: var(--good); }
 .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; display: block; margin-bottom: 4px; }
@@ -175,7 +175,7 @@ td.right { text-align: right; }
 }
 
 .invite { margin-top: 16px; }
-.invite input { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.invite input { font-family: Menlo, Consolas, monospace; font-size: 13px; }
 
 @media (max-width: 640px) {
   .wrap { padding: 22px 16px 48px; }

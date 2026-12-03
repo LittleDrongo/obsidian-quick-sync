@@ -22,7 +22,7 @@ deploy/            скрипт первичной настройки серве
 
 ```bash
 go build ./... && go vet ./... && go test ./internal/...
-cd plugin && npm run typecheck && npm run test:merge
+cd plugin && npm run typecheck && npm run lint && npm run test:merge
 node scripts/check-i18n.mjs      # из plugin/
 ```
 

@@ -298,7 +298,6 @@ export class SyncEngine {
     api: Api,
     bKey: Uint8Array,
   ): Promise<number> {
-    const settings = this.plugin.settings;
     let conflicts = 0;
     const paths = new Set([...Object.keys(base.files), ...Object.keys(remote.files)]);
 
