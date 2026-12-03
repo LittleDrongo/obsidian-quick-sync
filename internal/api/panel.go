@@ -250,10 +250,10 @@ func (s *Server) pageVaultCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) pageVault(w http.ResponseWriter, r *http.Request) {
-	s.renderVault(w, r, "", time.Time{})
+	s.renderVault(w, r, "", time.Time{}, "")
 }
 
-func (s *Server) renderVault(w http.ResponseWriter, r *http.Request, inviteURL string, inviteExp time.Time) {
+func (s *Server) renderVault(w http.ResponseWriter, r *http.Request, inviteURL string, inviteExp time.Time, message string) {
 	vault, err := s.repo.VaultByID(r.Context(), r.PathValue("id"))
 	if err != nil {
 		http.NotFound(w, r)
@@ -283,6 +283,7 @@ func (s *Server) renderVault(w http.ResponseWriter, r *http.Request, inviteURL s
 		Devices:   devices,
 		Commits:   views,
 		InviteURL: inviteURL,
+		Error:     message,
 	}
 	if !inviteExp.IsZero() {
 		data.InviteExp = inviteExp.Local().Format("15:04")
@@ -299,6 +300,11 @@ func (s *Server) pageInviteCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if vault.KeyEnvelope != "" {
+		s.renderVault(w, r, "", time.Time{},
+			"Хранилище подключено с ключом: ссылку для нового устройства создайте в плагине Obsidian.")
+		return
+	}
 	token := auth.RandomToken(24)
 	invite := &model.Invite{
 		ID:        auth.NewID(),
@@ -312,7 +318,7 @@ func (s *Server) pageInviteCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "invite_create", vault.ID)
 	link := s.cfg.Server.PublicURL + "/pair?v=" + vault.ID + "&t=" + token
-	s.renderVault(w, r, link, invite.ExpiresAt)
+	s.renderVault(w, r, link, invite.ExpiresAt, "")
 }
 
 func (s *Server) pageDeviceRevoke(w http.ResponseWriter, r *http.Request) {

@@ -16,8 +16,12 @@
 
 <section class="card">
   <h2>Подключить устройство</h2>
-  <p class="muted">Ссылка одноразовая, живёт 15 минут. Пароль хранилища задаётся
-  в плагине Obsidian и на сервер не попадает.</p>
+  {{if .Vault.KeyEnvelope}}
+  <p class="muted">Хранилище подключено с ключом. Новые устройства добавляйте из
+  плагина: <b>Настройки → Quick Sync → «Ссылка для нового устройства»</b>.
+  Ссылка из панели ключа не содержит и не подойдёт.</p>
+  {{else}}
+  <p class="muted">Это первое устройство хранилища. Ссылка одноразовая, живёт 15 минут.</p>
   <form method="post" action="/vaults/{{.Vault.ID}}/invites">
     <button type="submit">Создать ссылку</button>
   </form>
@@ -27,6 +31,8 @@
     <input type="text" readonly value="{{.InviteURL}}" onclick="this.select()">
   </div>
   {{end}}
+  {{end}}
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
 </section>
 
 <section class="card">
