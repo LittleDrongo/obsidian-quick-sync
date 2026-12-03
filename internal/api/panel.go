@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -31,19 +32,24 @@ type pageData struct {
 	Commits   []commitView
 	Users     []model.User
 	AdminUsers []adminUserRow
+	AdminTotal string
 	InviteURL string
 	InviteExp string
 	Quota     string
 }
 
 type adminUserRow struct {
-	ID      string
-	Login   string
-	IsAdmin bool
-	Created string
-	Used    string
-	Quota   string
-	QuotaGB float64
+	ID         string
+	Login      string
+	IsAdmin    bool
+	Created    string
+	Used       string
+	UsedBytes  int64
+	Quota      string
+	QuotaBytes int64
+	QuotaGB    float64
+	QuotaText  string
+	Percent    int
 }
 
 type vaultCard struct {	ID        string
@@ -425,23 +431,43 @@ func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, message str
 		return
 	}
 	rows := make([]adminUserRow, 0, len(users))
+	var totalUsed int64
 	for i := range users {
 		user := &users[i]
 		used, _ := s.repo.UserBlobBytes(r.Context(), user.ID)
 		quota := s.userQuota(user)
+		percent := 0
+		if quota > 0 {
+			percent = int(used * 100 / quota)
+			if percent > 100 {
+				percent = 100
+			}
+		}
+		quotaGB := float64(quota) / float64(1<<30)
+		quotaText := strconv.FormatFloat(quotaGB, 'f', 1, 64)
+		if quotaGB == math.Trunc(quotaGB) {
+			quotaText = strconv.FormatInt(int64(quotaGB), 10)
+		}
+		totalUsed += used
 		rows = append(rows, adminUserRow{
-			ID:      user.ID,
-			Login:   user.Login,
-			IsAdmin: user.IsAdmin,
-			Created: user.CreatedAt.Local().Format("02.01.2006"),
-			Used:    humanBytes(used),
-			Quota:   humanBytes(quota),
-			QuotaGB: float64(quota) / float64(1<<30),
+			ID:         user.ID,
+			Login:      user.Login,
+			IsAdmin:    user.IsAdmin,
+			Created:    user.CreatedAt.Local().Format("02.01.2006"),
+			Used:       humanBytes(used),
+			UsedBytes:  used,
+			Quota:      humanBytes(quota),
+			QuotaBytes: quota,
+			QuotaGB:    quotaGB,
+			QuotaText:  quotaText,
+			Percent:    percent,
 		})
 	}
 	s.render(w, r, "admin.html", pageData{
 		Title:      "Админка",
 		AdminUsers: rows,
+		AdminTotal: humanBytes(totalUsed),
+		Quota:      humanBytes(s.cfg.Limits.UserQuotaBytes),
 		Error:      message,
 	})
 }

@@ -1,39 +1,72 @@
 {{define "content"}}
 <div class="head-row">
-  <h1>Админка</h1>
+  <div>
+    <p class="crumb">Сервис</p>
+    <h1>Админка</h1>
+  </div>
 </div>
 
+<section class="stats-row">
+  <div class="stat">
+    <span class="label">Аккаунтов</span>
+    <span class="value">{{len .AdminUsers}}</span>
+  </div>
+  <div class="stat">
+    <span class="label">Занято всего</span>
+    <span class="value">{{.AdminTotal}}</span>
+  </div>
+  <div class="stat">
+    <span class="label">Общий лимит</span>
+    <span class="value">{{.Quota}}</span>
+  </div>
+</section>
+
 <section class="card">
-  <h2>Аккаунты</h2>
-  <table>
-    <thead><tr><th>Логин</th><th>Роль</th><th>Занято</th><th>Лимит</th><th>Создан</th></tr></thead>
-    <tbody>
-    {{range .AdminUsers}}
-      <tr>
-        <td>{{.Login}}</td>
-        <td>{{if .IsAdmin}}администратор{{else}}пользователь{{end}}</td>
-        <td class="muted">{{.Used}}</td>
-        <td>
-          <form method="post" action="/admin/users/{{.ID}}/quota" class="row">
-            <input type="number" name="quota_gb" step="0.1" min="0" value="{{printf "%.1f" .QuotaGB}}" class="quota-input">
-            <span class="muted small">ГБ</span>
-            <button type="submit" class="small">Сохранить</button>
-          </form>
-        </td>
-        <td class="muted">{{.Created}}</td>
-      </tr>
-    {{end}}
-    </tbody>
-  </table>
+  <h2>Пользователи</h2>
+  <div class="user-list">
+  {{range .AdminUsers}}
+    <div class="user-row">
+      <div class="user-main">
+        <div class="user-title">
+          <span class="user-login">{{.Login}}</span>
+          {{if .IsAdmin}}<span class="badge">админ</span>{{end}}
+        </div>
+        <div class="user-meta">создан {{.Created}}</div>
+      </div>
+
+      <div class="user-usage">
+        <div class="usage-head">
+          <span>{{.Used}}</span>
+          <span class="muted">из {{.Quota}}</span>
+        </div>
+        <div class="mini-bar">
+          <div class="mini-bar-fill{{if ge .Percent 90}} danger{{else if ge .Percent 70}} warn{{end}}"
+               style="width: {{.Percent}}%"></div>
+        </div>
+      </div>
+
+      <form method="post" action="/admin/users/{{.ID}}/quota" class="quota-form">
+        <input type="number" name="quota_gb" step="0.1" min="0"
+               value="{{.QuotaText}}" class="quota-input" aria-label="Лимит в гигабайтах">
+        <span class="muted small">ГБ</span>
+        <button type="submit" class="small subtle">Сохранить</button>
+      </form>
+    </div>
+  {{end}}
+  </div>
   <p class="muted small">0 ГБ — использовать общий лимит из конфига.</p>
 </section>
 
 <section class="card">
   <h2>Новый аккаунт</h2>
   {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
-  <form method="post" action="/admin/users" class="stack">
-    <label>Логин <input type="text" name="login" required spellcheck="false" minlength="2"></label>
-    <label>Пароль <input type="password" name="password" required minlength="8"></label>
+  <form method="post" action="/admin/users" class="account-form">
+    <label>Логин
+      <input type="text" name="login" required spellcheck="false" minlength="2" placeholder="например, anna">
+    </label>
+    <label>Пароль
+      <input type="password" name="password" required minlength="8" placeholder="не короче 8 символов">
+    </label>
     <label class="inline"><input type="checkbox" name="is_admin"> администратор</label>
     <button type="submit">Создать</button>
   </form>

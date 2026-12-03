@@ -122,7 +122,7 @@ form { margin: 0; }
 label { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
 label.inline { flex-direction: row; align-items: center; gap: 8px; }
 
-input[type=text], input[type=email], input[type=password] {
+input[type=text], input[type=email], input[type=password], input[type=number] {
   background: var(--bg);
   border: 1px solid var(--line);
   color: var(--text);
@@ -147,6 +147,14 @@ button {
 button:hover { background: var(--accent); }
 button.ghost { background: transparent; color: var(--muted); padding: 6px 8px; }
 button.ghost:hover { color: var(--text); background: var(--panel-2); }
+button.subtle {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+button.subtle:hover { background: var(--panel); border-color: var(--accent-2); color: var(--text); }
+
 button.danger { background: #3a2226; color: var(--bad); }
 button.danger:hover { background: #4b282e; }
 button.small { padding: 6px 10px; font-size: 13px; }
@@ -181,4 +189,132 @@ td.right { text-align: right; }
   .wrap { padding: 22px 16px 48px; }
   .stats { gap: 22px; }
   .row { flex-direction: column; }
+}
+
+.pill {
+  display: inline-block;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---------- админка ---------- */
+
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.stat {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
+
+.stat .value {
+  display: block;
+  font-size: 21px;
+  font-weight: 650;
+  margin-top: 6px;
+}
+
+.user-list { display: flex; flex-direction: column; }
+
+.user-row {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr) 220px;
+  gap: 20px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.user-row:last-child { border-bottom: 0; }
+
+.user-title { display: flex; align-items: center; gap: 8px; }
+.user-login { font-weight: 600; overflow-wrap: anywhere; }
+
+.badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  color: var(--accent);
+  background: rgba(124, 156, 255, .12);
+  border: 1px solid rgba(124, 156, 255, .25);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.user-meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+
+.usage-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text);
+  margin-bottom: 7px;
+}
+
+.usage-head .muted { color: var(--muted); }
+
+.mini-bar {
+  margin-top: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.mini-bar-fill {
+  height: 100%;
+  background: var(--accent-2);
+  border-radius: 999px;
+}
+
+.mini-bar-fill.warn { background: #d9a441; }
+.mini-bar-fill.danger { background: var(--bad); }
+
+.quota-form { display: flex; align-items: center; gap: 8px; justify-self: end; }
+.quota-input { width: 84px; padding: 8px 10px; }
+
+.account-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: end;
+}
+
+.account-form .inline { grid-column: 1 / -1; }
+.account-form button { justify-self: start; }
+
+@media (max-width: 720px) {
+  .user-row { grid-template-columns: 1fr; gap: 10px; }
+  .account-form { grid-template-columns: 1fr; }
+  .quota-form { justify-self: start; }
+}
+
+/* Узкие экраны: топбар переносится, поля не растягивают макет */
+@media (max-width: 720px) {
+  .topbar { padding: 12px 16px; flex-wrap: wrap; gap: 8px 14px; }
+  .nav { gap: 12px; flex-wrap: wrap; }
+  .nav a { font-size: 13px; }
+  .wrap { padding: 20px 14px 40px; }
+  .stats-row { grid-template-columns: 1fr 1fr; }
+  .stat { padding: 12px 14px; }
+  .stat .value { font-size: 18px; }
+  .user-row { grid-template-columns: 1fr; gap: 10px; }
+  .account-form { grid-template-columns: 1fr; }
+  .quota-form { justify-self: start; flex-wrap: wrap; }
+  .quota-form .quota-input { width: 92px; flex: 0 0 auto; }
+  .quota-form button { flex: 0 0 auto; }
 }
