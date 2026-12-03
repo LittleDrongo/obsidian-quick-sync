@@ -44,6 +44,18 @@ export function fromB64(value: string): Uint8Array {
   return out;
 }
 
+/** Uint8Array → base64url без паддинга (для фрагмента ссылки). */
+export function toB64Url(data: Uint8Array): string {
+  return toB64(data).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** base64url → Uint8Array. */
+export function fromB64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  return fromB64(padded);
+}
+
 /** SHA-256 в hex. */
 export function sha256Hex(data: Uint8Array): string {
   return bytesToHex(sha256(data));

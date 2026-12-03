@@ -99,9 +99,12 @@ func (s *Server) apiPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if vault.KeyEnvelope == "" {
-		if req.KDF == "" || req.KeyEnvelope == "" {
-			s.fail(w, http.StatusBadRequest, "нужны параметры KDF и конверт ключа")
+	// Первый ключ хранилища задаётся только если он передан явно. При
+	// подключении по ссылке с ключом конверт не нужен: мастер-ключ живёт на
+	// устройствах, а сервер хранит лишь шифртекст.
+	if vault.KeyEnvelope == "" && req.KeyEnvelope != "" {
+		if req.KDF == "" {
+			s.fail(w, http.StatusBadRequest, "нужны параметры KDF")
 			return
 		}
 		if err := s.repo.SetVaultKeys(r.Context(), vault.ID, req.KDF, req.KeyEnvelope, req.RecoveryEnvelope); err != nil {

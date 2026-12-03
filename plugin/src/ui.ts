@@ -1,29 +1,19 @@
-/** Модалки подключения, фразы восстановления и журнала. */
+/** Модалки подключения, ссылки для нового устройства, подтверждения и журнала. */
 import { App, Modal, Notice, Platform } from "obsidian";
-import { generateMnemonic } from "@scure/bip39";
-import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { Api, ApiError } from "./api";
-import {
-  defaultKdf,
-  deriveKek,
-  normalizeMnemonic,
-  parseKdf,
-  randomBytes,
-  toB64,
-  unwrapMaster,
-  wrapMaster,
-} from "./crypto";
+import { fromB64Url, randomBytes, toB64, toB64Url } from "./crypto";
 import { t } from "./i18n";
 import type QuickSyncPlugin from "./main";
-import type { Envelope } from "./types";
 
 interface PairLink {
   serverUrl: string;
   vaultId: string;
   invite: string;
+  /** Мастер-ключ хранилища из фрагмента ссылки; на сервер не отправляется. */
+  key?: Uint8Array;
 }
 
-/** Разбирает ссылку вида https://host/pair?v=…&t=… */
+/** Разбирает ссылку вида https://host/pair?v=…&t=…#k=… */
 export function parsePairLink(raw: string): PairLink {
   const value = raw.trim();
   if (!value) throw new Error(t("pair.errEmptyLink"));
@@ -39,7 +29,20 @@ export function parsePairLink(raw: string): PairLink {
   if (!vaultId || !invite) {
     throw new Error(t("pair.errNoParams"));
   }
-  return { serverUrl: url.origin, vaultId, invite };
+
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+  const rawKey = hash.get("k");
+  let key: Uint8Array | undefined;
+  if (rawKey) {
+    try {
+      key = fromB64Url(rawKey);
+    } catch {
+      throw new Error(t("pair.errBadKey"));
+    }
+    if (key.length !== 32) throw new Error(t("pair.errBadKey"));
+  }
+
+  return { serverUrl: url.origin, vaultId, invite, key };
 }
 
 function defaultDeviceName(): string {
@@ -50,7 +53,6 @@ function defaultDeviceName(): string {
 
 export class PairModal extends Modal {
   private linkEl!: HTMLInputElement;
-  private passwordEl!: HTMLInputElement;
   private deviceEl!: HTMLInputElement;
   private statusEl!: HTMLElement;
   private submitEl!: HTMLButtonElement;
@@ -76,15 +78,6 @@ export class PairModal extends Modal {
       },
     });
     this.linkEl.addClass("qs-wide");
-
-    this.passwordEl = contentEl.createEl("input", {
-      attr: {
-        type: "password",
-        placeholder: t("pair.passwordPlaceholder"),
-        autocomplete: "new-password",
-      },
-    });
-    this.passwordEl.addClass("qs-wide");
 
     this.deviceEl = contentEl.createEl("input", {
       attr: {
@@ -123,69 +116,33 @@ export class PairModal extends Modal {
     this.setStatus(t("pair.checkingLink"));
     try {
       const link = parsePairLink(this.linkEl.value);
-      const password = this.passwordEl.value;
-      if (password.length < 8) throw new Error(t("pair.errShortPassword"));
       const deviceName = this.deviceEl.value.trim() || defaultDeviceName();
 
       const api = new Api(link.serverUrl);
       this.setStatus(t("pair.fetchingVault"));
       const info = await api.publicVault(link.vaultId, link.invite);
-      const existing = await api.publicKey(link.vaultId, link.invite);
 
       let master: Uint8Array;
-      let recovery: string | null = null;
-      let payload: {
-        invite: string;
-        device_name: string;
-        kdf: string;
-        key_envelope: string;
-        recovery_envelope?: string;
-      };
-
-      if (existing) {
-        this.setStatus(t("pair.checkingPassword"));
-        const kdf = parseKdf(existing.kdf);
-        const kek = await deriveKek(password, kdf);
-        let envelope: Envelope;
-        try {
-          envelope = JSON.parse(existing.key_envelope) as Envelope;
-        } catch {
-          throw new Error(t("pair.errBadEnvelope"));
-        }
-        try {
-          master = unwrapMaster(envelope, kek);
-        } catch {
-          throw new Error(t("pair.errWrongPassword"));
-        }
-        payload = {
-          invite: link.invite,
-          device_name: deviceName,
-          kdf: "",
-          key_envelope: "",
-        };
-      } else {
+      let createdKey = false;
+      if (link.key) {
+        master = link.key;
+      } else if (!info.has_key) {
+        // Первое устройство нового хранилища: ключ создаётся здесь и остаётся
+        // только на устройствах. Сервер его не получает.
         this.setStatus(t("pair.creatingKey"));
-        const kdf = defaultKdf();
-        const kek = await deriveKek(password, kdf);
         master = randomBytes(32);
-        const envelope = wrapMaster(master, kek);
-
-        recovery = generateMnemonic(wordlist, 256);
-        const recoveryKdf = defaultKdf();
-        const recoveryKek = await deriveKek(normalizeMnemonic(recovery), recoveryKdf);
-        const recoveryEnvelope = wrapMaster(master, recoveryKek, true);
-
-        payload = {
-          invite: link.invite,
-          device_name: deviceName,
-          kdf: JSON.stringify(kdf),
-          key_envelope: JSON.stringify(envelope),
-          recovery_envelope: JSON.stringify({ ...recoveryEnvelope, kdf: recoveryKdf }),
-        };
+        createdKey = true;
+      } else {
+        throw new Error(t("pair.errLinkWithoutKey"));
       }
 
       this.setStatus(t("pair.pairing"));
-      const paired = await api.pair(payload);
+      const paired = await api.pair({
+        invite: link.invite,
+        device_name: deviceName,
+        kdf: "",
+        key_envelope: "",
+      });
 
       const settings = this.plugin.settings;
       settings.serverUrl = link.serverUrl;
@@ -204,8 +161,8 @@ export class PairModal extends Modal {
 
       this.close();
       new Notice(t("pair.connected", { name: paired.vault_name ?? info.name }));
+      if (createdKey) new Notice(t("pair.keyCreated"), 10000);
       this.plugin.notifyUI();
-      if (recovery) new RecoveryModal(this.app, recovery).open();
       void this.plugin.engine.run("pair");
       this.plugin.engine.startPolling();
       this.plugin.engine.applyInterval();
@@ -223,10 +180,11 @@ export class PairModal extends Modal {
   }
 }
 
-export class RecoveryModal extends Modal {
+/** Одноразовая ссылка для нового устройства: ключ во фрагменте #. */
+export class ShareModal extends Modal {
   constructor(
     app: App,
-    private readonly mnemonic: string,
+    private readonly plugin: QuickSyncPlugin,
   ) {
     super(app);
   }
@@ -234,26 +192,52 @@ export class RecoveryModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: t("recovery.title") });
-    contentEl.createEl("p", { text: t("recovery.desc"), cls: "qs-muted" });
-    const grid = contentEl.createDiv({ cls: "qs-words" });
-    this.mnemonic.split(" ").forEach((word, index) => {
-      const cell = grid.createSpan({ cls: "qs-word" });
-      cell.createEl("b", { text: String(index + 1) });
-      cell.createSpan({ text: word });
-    });
-
-    const buttons = contentEl.createDiv({ cls: "qs-buttons" });
-    const copy = buttons.createEl("button", { text: t("recovery.copy") });
-    copy.addEventListener("click", () => {
-      void navigator.clipboard.writeText(this.mnemonic).then(() => new Notice(t("recovery.copied")));
-    });
-    const done = buttons.createEl("button", { text: t("recovery.done"), cls: "mod-cta" });
-    done.addEventListener("click", () => this.close());
+    contentEl.createEl("h2", { text: t("share.title") });
+    contentEl.createEl("p", { text: t("share.desc"), cls: "qs-muted" });
+    const status = contentEl.createDiv({ cls: "qs-status", text: t("share.loading") });
+    void this.create(status);
   }
 
   onClose(): void {
     this.contentEl.empty();
+  }
+
+  private async create(status: HTMLElement): Promise<void> {
+    try {
+      const key = this.plugin.masterKeyBytes();
+      if (!key) throw new Error(t("share.noKey"));
+
+      const invite = await this.plugin.api().createInvite(this.plugin.settings.vaultId);
+      const link = `${invite.url}#k=${toB64Url(key)}`;
+
+      status.setText(
+        t("share.expires", {
+          time: new Date(invite.expires_at).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        }),
+      );
+
+      const input = this.contentEl.createEl("input", {
+        attr: { type: "text", readonly: "true", spellcheck: "false" },
+      });
+      input.value = link;
+      input.addClass("qs-wide");
+      input.addEventListener("focus", () => input.select());
+
+      const buttons = this.contentEl.createDiv({ cls: "qs-buttons" });
+      const copy = buttons.createEl("button", { text: t("recovery.copy") });
+      copy.addEventListener("click", () => {
+        void navigator.clipboard.writeText(link).then(() => new Notice(t("recovery.copied")));
+      });
+      const done = buttons.createEl("button", { text: t("share.done"), cls: "mod-cta" });
+      done.addEventListener("click", () => this.close());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      status.setText(t("share.error", { msg: message }));
+      status.addClass("qs-error");
+    }
   }
 }
 

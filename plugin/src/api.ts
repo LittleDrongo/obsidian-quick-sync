@@ -159,6 +159,12 @@ export class Api {
     return (response.json as { commit: CommitDTO }).commit;
   }
 
+  /** Приглашение для нового устройства (доступно и по токену устройства). */
+  async createInvite(vaultId: string): Promise<{ token: string; url: string; expires_at: string }> {
+    const response = await this.call(`/api/v1/vaults/${vaultId}/invites`, { method: "POST" });
+    return response.json as { token: string; url: string; expires_at: string };
+  }
+
   /** Публичные данные хранилища по приглашению. */
   async publicVault(vaultId: string, invite: string): Promise<PublicVault> {
     const response = await this.call(

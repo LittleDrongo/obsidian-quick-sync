@@ -2,7 +2,7 @@
 import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
 import { t } from "./i18n";
 import type QuickSyncPlugin from "./main";
-import { JournalModal, ConfirmModal, PairModal } from "./ui";
+import { JournalModal, ConfirmModal, PairModal, ShareModal } from "./ui";
 
 export class QuickSyncSettingTab extends PluginSettingTab {
   constructor(
@@ -74,6 +74,15 @@ export class QuickSyncSettingTab extends PluginSettingTab {
       )
       .addButton((button) =>
         button.setButtonText(t("settings.journal")).onClick(() => new JournalModal(this.app, this.plugin).open()),
+      );
+
+    new Setting(containerEl)
+      .setName(t("settings.share"))
+      .setDesc(t("settings.shareDesc"))
+      .addButton((button) =>
+        button.setButtonText(t("settings.shareButton")).setCta().onClick(() => {
+          new ShareModal(this.app, this.plugin).open();
+        }),
       );
 
     new Setting(containerEl)
@@ -198,6 +207,11 @@ export class QuickSyncSettingTab extends PluginSettingTab {
       {
         name: t("settings.journal"),
         action: () => new JournalModal(this.app, this.plugin).open(),
+      },
+      {
+        name: t("settings.share"),
+        desc: t("settings.shareDesc"),
+        action: () => new ShareModal(this.app, this.plugin).open(),
       },
       {
         name: t("settings.syncOnStart"),

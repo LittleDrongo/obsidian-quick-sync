@@ -79,8 +79,11 @@ func (s *Server) apiVault(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiInviteCreate(w http.ResponseWriter, r *http.Request) {
-	vault, ok := s.vaultForUser(w, r)
-	if !ok {
+	// Доступ уже проверил asVaultReader: либо устройство этого хранилища,
+	// либо пользователь-участник.
+	vault, err := s.repo.VaultByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, http.StatusNotFound, "хранилище не найдено")
 		return
 	}
 	token := auth.RandomToken(24)
@@ -94,7 +97,7 @@ func (s *Server) apiInviteCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusInternalServerError, "не удалось создать приглашение")
 		return
 	}
-	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "invite_create", vault.ID)
+	s.repo.Audit(r.Context(), vault.OwnerID, "invite_create", vault.ID)
 	s.json(w, http.StatusCreated, map[string]any{
 		"token":      token,
 		"url":        s.cfg.Server.PublicURL + "/pair?v=" + vault.ID + "&t=" + token,

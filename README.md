@@ -4,7 +4,7 @@ Sync Obsidian notes with your own server. End-to-end encryption, git-style
 merging, no lost files.
 
 - Notes and attachments, offline edits, line-level conflict resolution.
-- The server stores ciphertext only: password and keys never leave your device.
+- The server stores ciphertext only: the key never leaves your devices.
 - One Go binary and PostgreSQL; the admin panel is built in.
 
 Quick Sync needs your own server — there is no hosted service.
@@ -14,8 +14,10 @@ Quick Sync needs your own server — there is no hosted service.
 `Settings → Community plugins → Quick Sync`, or copy `main.js`, `manifest.json`
 and `styles.css` into `<vault>/.obsidian/plugins/quick-sync/`.
 
-Then create a storage in the server panel, issue a pairing link and paste it
-into the plugin via **Connect to storage**.
+Then create a storage in the server panel and paste its pairing link into the
+plugin via **Connect to storage**. For every next device use
+**New device link** in a device that is already connected — no password is
+involved anywhere.
 
 ## Server
 

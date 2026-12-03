@@ -1,6 +1,6 @@
 {
   "name": "quick-sync",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Синхронизация заметок Obsidian с личным сервером Quick Sync",
   "main": "main.js",
   "scripts": {

@@ -1,7 +1,7 @@
 {
   "id": "quick-sync",
   "name": "Quick Sync",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "minAppVersion": "1.5.0",
   "description": "Sync notes with your own server: end-to-end encryption and git-style merging.",
   "author": "Quick Sync contributors",

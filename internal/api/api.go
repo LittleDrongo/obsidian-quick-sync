@@ -78,7 +78,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/vaults", s.asUser(s.apiVaults))
 	mux.HandleFunc("POST /api/v1/vaults", s.asUser(s.apiVaultCreate))
 	mux.HandleFunc("GET /api/v1/vaults/{id}", s.asUser(s.apiVault))
-	mux.HandleFunc("POST /api/v1/vaults/{id}/invites", s.asUser(s.apiInviteCreate))
+	mux.HandleFunc("POST /api/v1/vaults/{id}/invites", s.asVaultReader(s.apiInviteCreate))
 	mux.HandleFunc("GET /api/v1/vaults/{id}/journal", s.asVaultReader(s.apiJournal))
 	mux.HandleFunc("GET /api/v1/vaults/{id}/devices", s.asUser(s.apiDevices))
 	mux.HandleFunc("DELETE /api/v1/vaults/{id}/devices/{did}", s.asUser(s.apiDeviceRevoke))

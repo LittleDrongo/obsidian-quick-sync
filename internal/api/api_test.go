@@ -277,6 +277,44 @@ func uploadBlob(t *testing.T, ts *httptest.Server, client *http.Client, vaultID 
 	return hash
 }
 
+func TestPasswordlessPairAndDeviceInvite(t *testing.T) {
+	ts := newTestServer(t)
+	client := newClient(t, true)
+
+	response := form(t, client, ts.URL+"/setup", url.Values{
+		"login":    {"admin"},
+		"password": {"password123"},
+	})
+	expectStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults", map[string]string{"name": "vault"}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	vault := decode(t, response)
+	vaultID := vault["vault"].(map[string]any)["id"].(string)
+
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults/"+vaultID+"/invites", nil, nil)
+	expectStatus(t, response, http.StatusCreated)
+	invite := decode(t, response)
+
+	// Без KDF и конверта: хранилище остаётся без пароля, ключ живёт на устройствах.
+	response = postJSON(t, client, ts.URL+"/api/v1/pair", map[string]string{
+		"invite":      invite["token"].(string),
+		"device_name": "Laptop",
+	}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	paired := decode(t, response)
+	auth := map[string]string{"Authorization": "Bearer " + paired["device_token"].(string)}
+
+	// Подключённое устройство выпускает приглашение для следующего.
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults/"+vaultID+"/invites", nil, auth)
+	expectStatus(t, response, http.StatusCreated)
+	deviceInvite := decode(t, response)
+	if deviceInvite["url"] == "" {
+		t.Fatal("устройство не получило ссылку-приглашение")
+	}
+}
+
 func TestLoginWithoutEmail(t *testing.T) {
 	ts := newTestServer(t)
 	client := newClient(t, true)
