@@ -1,34 +1,37 @@
 # Quick Sync
 
-Синхронизация заметок Obsidian с собственным сервером. Сквозное шифрование,
-слияние как в git, без потери файлов.
+Sync Obsidian notes with your own server. End-to-end encryption, git-style
+merging, no lost files.
 
-- Заметки и вложения, правки офлайн, конфликты решаются построчно.
-- Сервер хранит только шифртекст: пароль и ключи не покидают устройство.
-- Один Go-бинарник и PostgreSQL; панель управления — там же.
+- Notes and attachments, offline edits, line-level conflict resolution.
+- The server stores ciphertext only: password and keys never leave your device.
+- One Go binary and PostgreSQL; the admin panel is built in.
 
-## Установка
+Quick Sync needs your own server — there is no hosted service.
 
-`Настройки → Сторонние плагины → Quick Sync` (после публикации в каталоге)
-или вручную: `main.js`, `manifest.json`, `styles.css` в
-`<vault>/.obsidian/plugins/quick-sync/`.
+## Install
 
-Затем в панели сервера создать хранилище, выпустить ссылку и вставить её в
-плагине через «Связать с хранилищем».
+`Settings → Community plugins → Quick Sync`, or copy `main.js`, `manifest.json`
+and `styles.css` into `<vault>/.obsidian/plugins/quick-sync/`.
 
-## Свой сервер
+Then create a storage in the server panel, issue a pairing link and paste it
+into the plugin via **Connect to storage**.
 
-Нужны PostgreSQL и HTTPS-прокси. Сборка — `go build ./cmd/quicksync`,
-настройка и деплой — в [docs/DEPLOY.md](docs/DEPLOY.md).
+## Server
 
-## Документация
+PostgreSQL and an HTTPS reverse proxy. Build with `go build ./cmd/quicksync`;
+setup and deployment are described in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-[Установка](docs/INSTALL.md) ·
-[Развёртывание](docs/DEPLOY.md) ·
-[Как устроено](docs/ARCHITECTURE.md) ·
-[Синхронизация и мерж](docs/SYNC.md) ·
-[Безопасность](docs/SECURITY.md)
+## Documentation
 
-## Лицензия
+[Install](docs/INSTALL.md) ·
+[Deploy](docs/DEPLOY.md) ·
+[Architecture](docs/ARCHITECTURE.md) ·
+[Sync and merge](docs/SYNC.md) ·
+[Security](docs/SECURITY.md)
+
+Docs are in Russian. [Русская версия README](docs/README.ru.md).
+
+## License
 
 MIT

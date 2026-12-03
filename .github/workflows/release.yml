@@ -1,7 +1,7 @@
 name: Release plugin
 
 # Собирает плагин и прикладывает бандл к GitHub-релизу.
-# Тег должен совпадать с version в plugin/manifest.json.
+# Тег должен совпадать с version в manifest.json.
 on:
   push:
     tags:
@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -38,6 +40,14 @@ jobs:
           npm run typecheck
           npm run build
 
+      - name: Подтвердить происхождение артефактов
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            plugin/main.js
+            plugin/manifest.json
+            plugin/styles.css
+
       - name: Приложить файлы к релизу
         uses: softprops/action-gh-release@v2
         with:
@@ -46,3 +56,4 @@ jobs:
             manifest.json
             plugin/styles.css
           fail_on_unmatched_files: true
+          generate_release_notes: true
