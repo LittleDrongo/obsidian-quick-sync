@@ -19,8 +19,23 @@ function formatShort(iso: string): string {
   });
 }
 
+/** Размер в человекочитаемом виде: 1.3 MB, 240 KB. */
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const rounded = value < 10 && unit > 0 ? value.toFixed(1) : String(Math.round(value));
+  return `${rounded} ${units[unit]}`;
+}
+
 export class SyncView extends ItemView {
   private commits: CommitDTO[] | null = null;
+  private usage: { used: number; total: number; quota: number } | null = null;
   private loadError = "";
   private loading = false;
 
@@ -68,7 +83,14 @@ export class SyncView extends ItemView {
     if (this.loading) return;
     this.loading = true;
     try {
-      this.commits = await this.plugin.api().journal(settings.vaultId, 5);
+      const api = this.plugin.api();
+      this.commits = await api.journal(settings.vaultId, 5);
+      const usage = await api.usage(settings.vaultId);
+      this.usage = {
+        used: usage.used_bytes,
+        total: usage.owner_used_bytes,
+        quota: usage.quota_bytes,
+      };
       this.loadError = "";
     } catch (error) {
       this.loadError = error instanceof Error ? error.message : String(error);
@@ -172,6 +194,14 @@ export class SyncView extends ItemView {
       String(stats.files ?? 0) +
         ` · +${stats.added ?? 0} ~${stats.modified ?? 0} −${stats.deleted ?? 0}`,
     );
+    if (this.usage) {
+      this.row(root, t("view.usedVault"), formatBytes(this.usage.used));
+      this.row(
+        root,
+        t("view.usedTotal"),
+        `${formatBytes(this.usage.total)} / ${formatBytes(this.usage.quota)}`,
+      );
+    }
     if (latest.parents.length > 1) {
       this.row(root, t("view.type"), t("view.merge"));
     }

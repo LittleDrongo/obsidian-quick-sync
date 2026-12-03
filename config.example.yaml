@@ -18,7 +18,7 @@ storage:
 
 limits:
   max_blob_bytes: 209715200     # 200 МБ на файл
-  vault_quota_bytes: 107374182400  # 100 ГБ на хранилище
+  user_quota_bytes: 107374182400   # 100 ГБ на пользователя
 
 auth:
   session_ttl_hours: 720

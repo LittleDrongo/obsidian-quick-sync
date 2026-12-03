@@ -30,8 +30,10 @@ type Storage struct {
 
 // Limits — ограничения.
 type Limits struct {
-	MaxBlobBytes    int64 `yaml:"max_blob_bytes" line:"200 МБ на файл"`
-	VaultQuotaBytes int64 `yaml:"vault_quota_bytes" line:"100 ГБ на хранилище"`
+	MaxBlobBytes int64 `yaml:"max_blob_bytes" line:"200 МБ на файл"`
+	// UserQuotaBytes — общий объём на пользователя, суммарно по всем его
+	// хранилищам. Отдельной квоты на хранилище нет.
+	UserQuotaBytes int64 `yaml:"user_quota_bytes" line:"100 ГБ на пользователя"`
 }
 
 // Auth — параметры сессий панели.
@@ -66,8 +68,8 @@ func Defaults() Config {
 		},
 		Storage: Storage{BlobsDir: "data/blobs"},
 		Limits: Limits{
-			MaxBlobBytes:    200 << 20,
-			VaultQuotaBytes: 100 << 30,
+			MaxBlobBytes:   200 << 20,
+			UserQuotaBytes: 100 << 30,
 		},
 		Auth: Auth{SessionTTLHours: 720, InviteTTLMin: 15},
 	}
@@ -100,8 +102,8 @@ func (c *Config) Validate() error {
 	if c.Limits.MaxBlobBytes <= 0 {
 		return errors.New("limits.max_blob_bytes должен быть > 0")
 	}
-	if c.Limits.VaultQuotaBytes <= 0 {
-		return errors.New("limits.vault_quota_bytes должен быть > 0")
+	if c.Limits.UserQuotaBytes <= 0 {
+		return errors.New("limits.user_quota_bytes должен быть > 0")
 	}
 	if c.Auth.SessionTTLHours <= 0 {
 		c.Auth.SessionTTLHours = 720

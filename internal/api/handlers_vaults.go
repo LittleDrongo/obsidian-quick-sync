@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"quicksync/internal/auth"
@@ -57,10 +58,9 @@ func (s *Server) apiVaultCreate(w http.ResponseWriter, r *http.Request) {
 		name = "Моё хранилище"
 	}
 	vault := &model.Vault{
-		ID:         auth.NewID(),
-		OwnerID:    userFrom(r.Context()).ID,
-		Name:       truncate(name, 200),
-		QuotaBytes: s.cfg.Limits.VaultQuotaBytes,
+		ID:      auth.NewID(),
+		OwnerID: userFrom(r.Context()).ID,
+		Name:    truncate(name, 200),
 	}
 	if err := s.repo.CreateVault(r.Context(), vault); err != nil {
 		s.fail(w, http.StatusInternalServerError, "не удалось создать хранилище")
@@ -76,6 +76,91 @@ func (s *Server) apiVault(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.json(w, http.StatusOK, map[string]any{"vault": s.vaultDTO(r, vault)})
+}
+
+// apiVaultUpdate переименовывает хранилище. Менять может только владелец.
+func (s *Server) apiVaultUpdate(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	user := userFrom(r.Context())
+	if vault.OwnerID != user.ID {
+		s.fail(w, http.StatusForbidden, "переименовать хранилище может только владелец")
+		return
+	}
+
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.fail(w, http.StatusBadRequest, "некорректный запрос")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" || len([]rune(name)) > 200 {
+		s.fail(w, http.StatusBadRequest, "имя должно быть от 1 до 200 символов")
+		return
+	}
+	if err := s.repo.RenameVault(r.Context(), vault.ID, name); err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось переименовать хранилище")
+		return
+	}
+	s.repo.Audit(r.Context(), user.ID, "vault_rename", vault.ID)
+	vault.Name = name
+	s.json(w, http.StatusOK, map[string]any{"vault": s.vaultDTO(r, vault)})
+}
+
+// apiVaultDelete удаляет хранилище вместе с данными. Только владелец.
+func (s *Server) apiVaultDelete(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	user := userFrom(r.Context())
+	if vault.OwnerID != user.ID {
+		s.fail(w, http.StatusForbidden, "удалить хранилище может только владелец")
+		return
+	}
+
+	hashes, err := s.repo.DeleteVault(r.Context(), vault.ID)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось удалить хранилище")
+		return
+	}
+	for _, hash := range hashes {
+		_ = s.blobs.Delete(hash)
+	}
+	s.repo.Audit(r.Context(), user.ID, "vault_delete", vault.ID)
+	s.json(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"deleted_blobs": len(hashes),
+	})
+}
+
+// apiVaultUsage отдаёт расход хранилища и общий расход владельца.
+func (s *Server) apiVaultUsage(w http.ResponseWriter, r *http.Request) {
+	vault, err := s.repo.VaultByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, http.StatusNotFound, "хранилище не найдено")
+		return
+	}
+	used, err := s.repo.BlobBytes(r.Context(), vault.ID)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось посчитать объём")
+		return
+	}
+	ownerUsed, err := s.repo.UserBlobBytes(r.Context(), vault.OwnerID)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось посчитать объём")
+		return
+	}
+	s.json(w, http.StatusOK, map[string]any{
+		"vault_id":         vault.ID,
+		"used_bytes":       used,
+		"owner_used_bytes": ownerUsed,
+		"quota_bytes":      s.cfg.Limits.UserQuotaBytes,
+	})
 }
 
 func (s *Server) apiInviteCreate(w http.ResponseWriter, r *http.Request) {

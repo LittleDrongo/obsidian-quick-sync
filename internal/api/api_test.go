@@ -277,6 +277,73 @@ func uploadBlob(t *testing.T, ts *httptest.Server, client *http.Client, vaultID 
 	return hash
 }
 
+func TestVaultRenameUsageDelete(t *testing.T) {
+	ts := newTestServer(t)
+	client := newClient(t, true)
+
+	response := form(t, client, ts.URL+"/setup", url.Values{
+		"login":    {"admin"},
+		"password": {"password123"},
+	})
+	expectStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults", map[string]string{"name": "old"}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	vault := decode(t, response)
+	vaultID := vault["vault"].(map[string]any)["id"].(string)
+
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults/"+vaultID+"/invites", nil, nil)
+	expectStatus(t, response, http.StatusCreated)
+	invite := decode(t, response)
+	response = postJSON(t, client, ts.URL+"/api/v1/pair", map[string]string{
+		"invite":      invite["token"].(string),
+		"device_name": "dev",
+	}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	paired := decode(t, response)
+	auth := map[string]string{"Authorization": "Bearer " + paired["device_token"].(string)}
+
+	// Переименование владельцем.
+	response = doJSON(t, client, http.MethodPut, ts.URL+"/api/v1/vaults/"+vaultID,
+		map[string]string{"name": "renamed"}, nil)
+	expectStatus(t, response, http.StatusOK)
+	renamed := decode(t, response)
+	if renamed["vault"].(map[string]any)["name"] != "renamed" {
+		t.Fatalf("имя не изменилось: %v", renamed)
+	}
+
+	// Расход виден устройству.
+	response = do(t, client, http.MethodGet, ts.URL+"/api/v1/vaults/"+vaultID+"/usage", nil, auth)
+	expectStatus(t, response, http.StatusOK)
+	usage := decode(t, response)
+	if usage["quota_bytes"].(float64) <= 0 {
+		t.Fatalf("квота не отдана: %v", usage)
+	}
+
+	// Удаление владельцем.
+	response = do(t, client, http.MethodDelete, ts.URL+"/api/v1/vaults/"+vaultID, nil, nil)
+	expectStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+
+	response = do(t, client, http.MethodGet, ts.URL+"/api/v1/vaults/"+vaultID, nil, nil)
+	expectStatus(t, response, http.StatusNotFound)
+	_ = response.Body.Close()
+}
+
+func doJSON(t *testing.T, client *http.Client, method, rawURL string, payload any, headers map[string]string) *http.Response {
+	t.Helper()
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	merged := map[string]string{"Content-Type": "application/json"}
+	for key, value := range headers {
+		merged[key] = value
+	}
+	return do(t, client, method, rawURL, body, merged)
+}
+
 func TestPasswordlessPairAndDeviceInvite(t *testing.T) {
 	ts := newTestServer(t)
 	client := newClient(t, true)

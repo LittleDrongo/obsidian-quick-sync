@@ -26,6 +26,7 @@ type pageData struct {
 	Vaults    []vaultCard
 	Vault     *model.Vault
 	UsedBytes string
+	TotalUsed string
 	Devices   []model.Device
 	Commits   []commitView
 	Users     []model.User
@@ -223,7 +224,13 @@ func (s *Server) pageDashboard(w http.ResponseWriter, r *http.Request) {
 			Used: humanBytes(used), Created: v.CreatedAt.Local().Format("02.01.2006"),
 		})
 	}
-	s.render(w, r, "dashboard.html", pageData{Title: "Хранилища", Vaults: cards})
+	total, _ := s.repo.UserBlobBytes(r.Context(), user.ID)
+	s.render(w, r, "dashboard.html", pageData{
+		Title:     "Хранилища",
+		Vaults:    cards,
+		TotalUsed: humanBytes(total),
+		Quota:     humanBytes(s.cfg.Limits.UserQuotaBytes),
+	})
 }
 
 func (s *Server) pageVaultCreate(w http.ResponseWriter, r *http.Request) {
@@ -236,10 +243,9 @@ func (s *Server) pageVaultCreate(w http.ResponseWriter, r *http.Request) {
 		name = "Моё хранилище"
 	}
 	vault := &model.Vault{
-		ID:         auth.NewID(),
-		OwnerID:    userFrom(r.Context()).ID,
-		Name:       truncate(name, 200),
-		QuotaBytes: s.cfg.Limits.VaultQuotaBytes,
+		ID:      auth.NewID(),
+		OwnerID: userFrom(r.Context()).ID,
+		Name:    truncate(name, 200),
 	}
 	if err := s.repo.CreateVault(r.Context(), vault); err != nil {
 		http.Error(w, "не удалось создать хранилище", http.StatusInternalServerError)
@@ -251,6 +257,59 @@ func (s *Server) pageVaultCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) pageVault(w http.ResponseWriter, r *http.Request) {
 	s.renderVault(w, r, "", time.Time{}, "")
+}
+
+// pageVaultRename переименовывает хранилище из панели.
+func (s *Server) pageVaultRename(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "запрос отклонён", http.StatusForbidden)
+		return
+	}
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	if vault.OwnerID != userFrom(r.Context()).ID {
+		http.Error(w, "переименовать может только владелец", http.StatusForbidden)
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("name"))
+	if name == "" || len([]rune(name)) > 200 {
+		http.Error(w, "имя должно быть от 1 до 200 символов", http.StatusBadRequest)
+		return
+	}
+	if err := s.repo.RenameVault(r.Context(), vault.ID, name); err != nil {
+		http.Error(w, "не удалось переименовать", http.StatusInternalServerError)
+		return
+	}
+	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "vault_rename", vault.ID)
+	http.Redirect(w, r, "/vaults/"+vault.ID, http.StatusSeeOther)
+}
+
+// pageVaultDelete удаляет хранилище со всеми данными.
+func (s *Server) pageVaultDelete(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "запрос отклонён", http.StatusForbidden)
+		return
+	}
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	if vault.OwnerID != userFrom(r.Context()).ID {
+		http.Error(w, "удалить может только владелец", http.StatusForbidden)
+		return
+	}
+	hashes, err := s.repo.DeleteVault(r.Context(), vault.ID)
+	if err != nil {
+		http.Error(w, "не удалось удалить хранилище", http.StatusInternalServerError)
+		return
+	}
+	for _, hash := range hashes {
+		_ = s.blobs.Delete(hash)
+	}
+	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "vault_delete", vault.ID)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) renderVault(w http.ResponseWriter, r *http.Request, inviteURL string, inviteExp time.Time, message string) {
@@ -275,11 +334,13 @@ func (s *Server) renderVault(w http.ResponseWriter, r *http.Request, inviteURL s
 	for i := range commits {
 		views = append(views, toCommitView(&commits[i], names))
 	}
+	userUsed, _ := s.repo.UserBlobBytes(r.Context(), vault.OwnerID)
 	data := pageData{
 		Title:     vault.Name,
 		Vault:     vault,
 		UsedBytes: humanBytes(used),
-		Quota:     humanBytes(s.cfg.Limits.VaultQuotaBytes),
+		TotalUsed: humanBytes(userUsed),
+		Quota:     humanBytes(s.cfg.Limits.UserQuotaBytes),
 		Devices:   devices,
 		Commits:   views,
 		InviteURL: inviteURL,

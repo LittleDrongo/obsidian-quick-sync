@@ -79,7 +79,7 @@ storage:
 
 limits:
   max_blob_bytes: 209715200
-  vault_quota_bytes: 107374182400
+  user_quota_bytes: 107374182400
 
 auth:
   session_ttl_hours: 720

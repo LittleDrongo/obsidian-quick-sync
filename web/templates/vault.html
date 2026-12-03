@@ -8,10 +8,18 @@
 
 <section class="card">
   <div class="stats">
-    <div><span class="label">Занято</span><span class="value">{{.UsedBytes}}</span></div>
-    <div><span class="label">Квота</span><span class="value">{{.Quota}}</span></div>
+    <div><span class="label">В этом хранилище</span><span class="value">{{.UsedBytes}}</span></div>
+    <div><span class="label">Всего по аккаунту</span><span class="value">{{.TotalUsed}} из {{.Quota}}</span></div>
     <div><span class="label">Голова</span><span class="value mono">{{if .Vault.HeadCommit}}{{.Vault.HeadCommit}}{{else}}нет коммитов{{end}}</span></div>
   </div>
+</section>
+
+<section class="card">
+  <h2>Название</h2>
+  <form method="post" action="/vaults/{{.Vault.ID}}/rename" class="row">
+    <input type="text" name="name" value="{{.Vault.Name}}" required maxlength="200">
+    <button type="submit">Переименовать</button>
+  </form>
 </section>
 
 <section class="card">
@@ -84,5 +92,14 @@
   {{else}}
   <p class="muted">Коммитов пока нет — подключите плагин и запустите первую синхронизацию.</p>
   {{end}}
+</section>
+
+<section class="card">
+  <h2>Удаление</h2>
+  <p class="muted">Хранилище и все его данные на сервере будут стёрты. Заметки на устройствах останутся.</p>
+  <form method="post" action="/vaults/{{.Vault.ID}}/delete"
+        onsubmit="return confirm('Удалить хранилище «{{.Vault.Name}}»? Данные на сервере будут стёрты безвозвратно.')">
+    <button type="submit" class="danger">Удалить хранилище</button>
+  </form>
 </section>
 {{end}}

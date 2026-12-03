@@ -163,6 +163,55 @@ func (r *Repo) BlobBytes(ctx context.Context, vaultID string) (int64, error) {
 	return *total, nil
 }
 
+// UserBlobBytes — суммарный объём всех хранилищ пользователя. Общая квота
+// считается по этой величине, отдельной квоты на хранилище нет.
+func (r *Repo) UserBlobBytes(ctx context.Context, userID string) (int64, error) {
+	var total *int64
+	err := r.db.WithContext(ctx).Model(&model.Blob{}).
+		Joins("JOIN vaults ON vaults.id = blobs.vault_id").
+		Where("vaults.owner_id = ?", userID).
+		Select("COALESCE(SUM(blobs.size), 0)").Scan(&total).Error
+	if err != nil || total == nil {
+		return 0, err
+	}
+	return *total, nil
+}
+
+// RenameVault меняет отображаемое имя хранилища.
+func (r *Repo) RenameVault(ctx context.Context, vaultID, name string) error {
+	return r.db.WithContext(ctx).Model(&model.Vault{}).
+		Where("id = ?", vaultID).Update("name", name).Error
+}
+
+// DeleteVault удаляет хранилище со всеми данными и возвращает хэши блобов,
+// чтобы вызывающий удалил файлы с диска.
+func (r *Repo) DeleteVault(ctx context.Context, vaultID string) ([]string, error) {
+	var hashes []string
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.Blob{}).Where("vault_id = ?", vaultID).
+			Pluck("hash", &hashes).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("vault_id = ?", vaultID).Delete(&model.Blob{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("vault_id = ?", vaultID).Delete(&model.Commit{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("vault_id = ?", vaultID).Delete(&model.Device{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("vault_id = ?", vaultID).Delete(&model.Invite{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("vault_id = ?", vaultID).Delete(&model.VaultMember{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("id = ?", vaultID).Delete(&model.Vault{}).Error
+	})
+	return hashes, err
+}
+
 // ---------- приглашения ----------
 
 // CreateInvite сохраняет приглашение.

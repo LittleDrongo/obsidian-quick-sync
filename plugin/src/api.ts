@@ -159,6 +159,16 @@ export class Api {
     return (response.json as { commit: CommitDTO }).commit;
   }
 
+  /** Расход хранилища и общий расход владельца. */
+  async usage(vaultId: string): Promise<{
+    used_bytes: number;
+    owner_used_bytes: number;
+    quota_bytes: number;
+  }> {
+    const response = await this.call(`/api/v1/vaults/${vaultId}/usage`);
+    return response.json as { used_bytes: number; owner_used_bytes: number; quota_bytes: number };
+  }
+
   /** Приглашение для нового устройства (доступно и по токену устройства). */
   async createInvite(vaultId: string): Promise<{ token: string; url: string; expires_at: string }> {
     const response = await this.call(`/api/v1/vaults/${vaultId}/invites`, { method: "POST" });

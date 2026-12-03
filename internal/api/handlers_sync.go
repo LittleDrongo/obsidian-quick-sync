@@ -288,12 +288,12 @@ func (s *Server) apiBlobPut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusRequestEntityTooLarge, "файл больше лимита")
 		return
 	}
-	used, err := s.repo.BlobBytes(r.Context(), vaultID)
+	ownerUsed, err := s.repo.UserBlobBytes(r.Context(), vault.OwnerID)
 	if err != nil {
 		s.fail(w, http.StatusInternalServerError, "не удалось посчитать занятое место")
 		return
 	}
-	if vault.QuotaBytes > 0 && used >= vault.QuotaBytes {
+	if s.cfg.Limits.UserQuotaBytes > 0 && ownerUsed >= s.cfg.Limits.UserQuotaBytes {
 		s.fail(w, http.StatusRequestEntityTooLarge, "квота хранилища исчерпана")
 		return
 	}
@@ -311,7 +311,7 @@ func (s *Server) apiBlobPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if vault.QuotaBytes > 0 && used+size > vault.QuotaBytes {
+	if s.cfg.Limits.UserQuotaBytes > 0 && ownerUsed+size > s.cfg.Limits.UserQuotaBytes {
 		_ = s.blobs.Delete(hash)
 		s.fail(w, http.StatusRequestEntityTooLarge, "квота хранилища исчерпана")
 		return
