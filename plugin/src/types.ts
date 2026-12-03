@@ -6,6 +6,11 @@ export interface FileEntry {
   s: number;
   /** mtime файла, мс. */
   m: number;
+  /**
+   * SHA-256 шифртекста — адрес блоба на сервере. В манифестах до 0.5.2 поля
+   * не было, и устройства качали по h, получая 404.
+   */
+  b?: string;
 }
 
 /** Манифест — полный снимок vault. Отсутствие пути означает удаление. */
@@ -81,7 +86,7 @@ export interface QuickSyncSettings {
   /** Манифест этого коммита (расшифрованный кэш). */
   baseManifest: Manifest | null;
   /** Кэш хэшей: путь → размер/mtime/хэш. */
-  cache: Record<string, { h: string; s: number; m: number }>;
+  cache: Record<string, { h: string; s: number; m: number; b?: string }>;
   syncOnStart: boolean;
   autoPoll: boolean;
   /** Язык интерфейса: auto | ru | en | zh. */

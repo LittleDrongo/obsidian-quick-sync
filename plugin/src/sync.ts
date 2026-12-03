@@ -214,7 +214,10 @@ export class SyncEngine {
       ([path, entry]) => base.files[path]?.h !== entry.h,
     );
     const headSame = head.commit === settings.baseCommit;
-    if (headSame && changed.length === 0) {
+    // Манифесты до 0.5.2 не содержали адрес блоба (b). Такой снимок нужно
+    // пересобрать, иначе другие устройства не смогут скачать файлы.
+    const needsUpgrade = Object.values(base.files).some((entry) => !entry.b);
+    if (headSame && changed.length === 0 && !needsUpgrade) {
       return {
         changed: false,
         files: Object.keys(files).length,
@@ -227,17 +230,30 @@ export class SyncEngine {
       };
     }
 
-    // Загружаем шифртекст только для изменившихся файлов.
+    // У каждой записи должен быть адрес блоба. Где его нет — шифруем файл
+    // (шифртекст детерминированный, поэтому адрес стабилен) и запоминаем.
+    let bytes = 0;
     const uploads: { ctHash: string; bytes: Uint8Array }[] = [];
-    for (const [path, entry] of changed) {
+    for (const [path, entry] of Object.entries(files)) {
       const data = await this.readLocal(path);
       if (!data) continue;
-      if (sha256Hex(data) !== entry.h) continue; // файл изменился под нами
+      const plain = sha256Hex(data);
+      if (plain !== entry.h) {
+        // Файл изменился после сканирования: обновляем запись, иначе манифест
+        // сошлётся на блоб, которого никто не загрузит.
+        const stat = await this.adapter().stat(path);
+        entry.h = plain;
+        entry.s = data.length;
+        entry.m = stat?.mtime ?? Date.now();
+        entry.b = undefined;
+      }
+      if (entry.b) continue;
       const encrypted = encryptBlob(bKey, settings.vaultId, entry.h, data);
+      entry.b = encrypted.hash;
       uploads.push({ ctHash: encrypted.hash, bytes: encrypted.bytes });
+      this.plugin.settings.cache[path] = { h: entry.h, s: entry.s, m: entry.m, b: encrypted.hash };
     }
 
-    let bytes = 0;
     if (uploads.length > 0) {
       const missing = new Set(await api.missing(settings.vaultId, uploads.map((u) => u.ctHash)));
       for (const upload of uploads) {
@@ -317,7 +333,7 @@ export class SyncEngine {
           await this.removeLocal(path);
           delete files[path];
         } else {
-          const data = await this.fetchPlain(api, r.h, bKey);
+          const data = await this.fetchPlain(api, r, bKey);
           files[path] = await this.writeLocal(path, data);
         }
         continue;
@@ -326,7 +342,7 @@ export class SyncEngine {
       // Обе стороны, но одна удалила.
       if (!r && l) continue; // изменён локально, удалён в облаке → воскрешаем
       if (r && !l) {
-        const data = await this.fetchPlain(api, r.h, bKey);
+        const data = await this.fetchPlain(api, r, bKey);
         files[path] = await this.writeLocal(path, data);
         continue;
       }
@@ -339,11 +355,11 @@ export class SyncEngine {
       // Обе стороны изменили файл — мержим.
       const localData = await this.readLocal(path);
       if (!localData) {
-        const data = await this.fetchPlain(api, r.h, bKey);
+        const data = await this.fetchPlain(api, r, bKey);
         files[path] = await this.writeLocal(path, data);
         continue;
       }
-      const remoteData = await this.fetchPlain(api, r.h, bKey);
+      const remoteData = await this.fetchPlain(api, r, bKey);
 
       const binary = hasBinaryExt(path) || looksBinary(localData) || looksBinary(remoteData);
       if (binary) {
@@ -353,7 +369,17 @@ export class SyncEngine {
         continue;
       }
 
-      const baseData = b ? await this.fetchPlain(api, b.h, bKey) : new Uint8Array(0);
+      const baseData = b ? await this.tryFetchPlain(api, b, bKey) : null;
+      if (!baseData) {
+        // Общего предка нет (первая синхронизация устройства или старая
+        // история без адресов блобов): построчно сливать не с чем, поэтому
+        // сохраняем обе версии — данные не теряются.
+        const copyPath = await this.conflictPath(path);
+        files[copyPath] = await this.writeLocal(copyPath, remoteData);
+        conflicts++;
+        continue;
+      }
+
       const outcome = mergeText(decode(baseData), decode(localData), decode(remoteData));
 
       if (!outcome.conflict) {
@@ -398,7 +424,7 @@ export class SyncEngine {
   private async scan(): Promise<Manifest> {
     const adapter = this.adapter();
     const cached = this.plugin.settings.cache;
-    const nextCache: Record<string, { h: string; s: number; m: number }> = {};
+    const nextCache: Record<string, { h: string; s: number; m: number; b?: string }> = {};
     const files: Record<string, FileEntry> = {};
 
     const walk = async (dir: string): Promise<void> => {
@@ -415,14 +441,20 @@ export class SyncEngine {
           continue;
         }
         let hash = "";
+        let blob = "";
         const known = cached[path];
-        if (known && known.s === size && known.m === mtime) hash = known.h;
+        if (known && known.s === size && known.m === mtime) {
+          hash = known.h;
+          blob = known.b ?? "";
+        }
         if (!hash) {
           const data = new Uint8Array(await adapter.readBinary(path));
           hash = sha256Hex(data);
         }
-        files[path] = { h: hash, s: size, m: mtime };
-        nextCache[path] = { h: hash, s: size, m: mtime };
+        files[path] = blob ? { h: hash, s: size, m: mtime, b: blob } : { h: hash, s: size, m: mtime };
+        nextCache[path] = blob
+          ? { h: hash, s: size, m: mtime, b: blob }
+          : { h: hash, s: size, m: mtime };
       }
       for (const folder of listed.folders) {
         const path = normalizePath(folder);
@@ -464,13 +496,28 @@ export class SyncEngine {
     if (await adapter.exists(path)) await adapter.remove(path);
   }
 
-  private async fetchPlain(api: Api, hash: string, key: Uint8Array): Promise<Uint8Array> {
-    const encrypted = await api.getBlob(this.plugin.settings.vaultId, hash);
-    const plain = decryptBlob(key, this.plugin.settings.vaultId, hash, encrypted);
-    if (sha256Hex(plain) !== hash) {
+  /**
+   * Скачивает блоб по адресу из записи манифеста и расшифровывает его.
+   * AAD привязан к хэшу открытого текста, поэтому проверка целостности
+   * работает и при адресации по шифртексту.
+   */
+  private async fetchPlain(api: Api, entry: FileEntry, key: Uint8Array): Promise<Uint8Array> {
+    const blobHash = entry.b ?? entry.h;
+    const encrypted = await api.getBlob(this.plugin.settings.vaultId, blobHash);
+    const plain = decryptBlob(key, this.plugin.settings.vaultId, entry.h, encrypted);
+    if (sha256Hex(plain) !== entry.h) {
       throw new Error(t("sync.badBlob"));
     }
     return plain;
+  }
+
+  /** То же, но отсутствие блоба не считается ошибкой (для предка). */
+  private async tryFetchPlain(api: Api, entry: FileEntry, key: Uint8Array): Promise<Uint8Array | null> {
+    try {
+      return await this.fetchPlain(api, entry, key);
+    } catch {
+      return null;
+    }
   }
 
   private async loadManifest(hash: string, key: Uint8Array): Promise<Manifest> {
