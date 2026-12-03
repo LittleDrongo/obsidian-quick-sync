@@ -116,6 +116,9 @@ const ru: Dict = {
   "share.error": "Не удалось создать ссылку: {msg}",
   "share.noKey": "на этом устройстве нет ключа хранилища",
   "share.done": "Готово",
+  "share.keyLabel": "Ключ для веб-панели",
+  "share.keyHint": "Вставьте его в панели, чтобы создавать ссылки там же. Ключ остаётся в памяти вкладки и на сервер не уходит.",
+  "share.copyKey": "Скопировать ключ",
 
   "recovery.copy": "Скопировать",
   "recovery.copied": "Фраза скопирована",
@@ -255,6 +258,9 @@ const en: Dict = {
   "share.error": "Could not create the link: {msg}",
   "share.noKey": "this device has no storage key",
   "share.done": "Done",
+  "share.keyLabel": "Key for the web panel",
+  "share.keyHint": "Paste it into the panel to create links there. The key stays in the tab and never reaches the server.",
+  "share.copyKey": "Copy key",
 
   "recovery.copy": "Copy",
   "recovery.copied": "Phrase copied",
@@ -394,6 +400,9 @@ const zh: Dict = {
   "share.error": "无法创建链接：{msg}",
   "share.noKey": "此设备没有仓库密钥",
   "share.done": "完成",
+  "share.keyLabel": "网页面板密钥",
+  "share.keyHint": "粘贴到面板即可在那里创建链接。密钥保存在标签页内存中，不会发送到服务器。",
+  "share.copyKey": "复制密钥",
 
   "recovery.copy": "复制",
   "recovery.copied": "短语已复制",

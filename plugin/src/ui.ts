@@ -233,6 +233,23 @@ export class ShareModal extends Modal {
       });
       const done = buttons.createEl("button", { text: t("share.done"), cls: "mod-cta" });
       done.addEventListener("click", () => this.close());
+
+      // Тот же ключ нужен веб-панели, чтобы создавать ссылки прямо там.
+      this.contentEl.createEl("h4", { text: t("share.keyLabel") });
+      this.contentEl.createEl("p", { text: t("share.keyHint"), cls: "qs-muted" });
+      const keyInput = this.contentEl.createEl("input", {
+        attr: { type: "text", readonly: "true", spellcheck: "false" },
+      });
+      keyInput.value = toB64Url(key);
+      keyInput.addClass("qs-wide");
+      keyInput.addEventListener("focus", () => keyInput.select());
+      const keyButtons = this.contentEl.createDiv({ cls: "qs-buttons" });
+      const copyKey = keyButtons.createEl("button", { text: t("share.copyKey") });
+      copyKey.addEventListener("click", () => {
+        void navigator.clipboard
+          .writeText(toB64Url(key))
+          .then(() => new Notice(t("recovery.copied")));
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       status.setText(t("share.error", { msg: message }));

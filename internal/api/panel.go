@@ -300,11 +300,6 @@ func (s *Server) pageInviteCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if vault.KeyEnvelope != "" {
-		s.renderVault(w, r, "", time.Time{},
-			"Хранилище подключено с ключом: ссылку для нового устройства создайте в плагине Obsidian.")
-		return
-	}
 	token := auth.RandomToken(24)
 	invite := &model.Invite{
 		ID:        auth.NewID(),

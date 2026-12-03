@@ -16,23 +16,29 @@
 
 <section class="card">
   <h2>Подключить устройство</h2>
-  {{if .Vault.KeyEnvelope}}
-  <p class="muted">Хранилище подключено с ключом. Новые устройства добавляйте из
-  плагина: <b>Настройки → Quick Sync → «Ссылка для нового устройства»</b>.
-  Ссылка из панели ключа не содержит и не подойдёт.</p>
-  {{else}}
-  <p class="muted">Это первое устройство хранилища. Ссылка одноразовая, живёт 15 минут.</p>
-  <form method="post" action="/vaults/{{.Vault.ID}}/invites">
-    <button type="submit">Создать ссылку</button>
-  </form>
-  {{if .InviteURL}}
-  <div class="invite">
-    <p class="label">Ссылка для плагина (до {{.InviteExp}})</p>
-    <input type="text" readonly value="{{.InviteURL}}" onclick="this.select()">
+  <div id="invite-box" data-vault-id="{{.Vault.ID}}">
+    <p class="muted">
+      {{if .Vault.KeyEnvelope}}Вставьте ключ хранилища — его показывает плагин:
+      Настройки → Quick Sync → «Ссылка для нового устройства». Ключ остаётся в
+      этой вкладке и на сервер не отправляется.{{else}}Это первое устройство:
+      ключ создастся в плагине, поэтому ссылка нужна без ключа.{{end}}
+    </p>
+    <form id="invite-form" class="stack">
+      {{if .Vault.KeyEnvelope}}
+      <label>Ключ хранилища
+        <input type="text" id="vault-key" spellcheck="false" autocomplete="off"
+               placeholder="M4f75vTJ…">
+      </label>
+      {{end}}
+      <button type="submit">Создать ссылку</button>
+    </form>
+    <p class="error" id="invite-error"></p>
+    <div class="invite">
+      <p class="label">Ссылка для плагина</p>
+      <input type="text" id="invite-result" readonly hidden onclick="this.select()">
+    </div>
   </div>
-  {{end}}
-  {{end}}
-  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <script src="/static/panel.js"></script>
 </section>
 
 <section class="card">
