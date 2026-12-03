@@ -1,0 +1,32 @@
+{{define "content"}}
+<div class="head-row">
+  <h1>Админка</h1>
+</div>
+
+<section class="card">
+  <h2>Аккаунты</h2>
+  <table>
+    <thead><tr><th>Логин</th><th>Роль</th><th>Создан</th></tr></thead>
+    <tbody>
+    {{range .Users}}
+      <tr>
+        <td>{{.Login}}</td>
+        <td>{{if .IsAdmin}}администратор{{else}}пользователь{{end}}</td>
+        <td class="muted">{{dt .CreatedAt}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Новый аккаунт</h2>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <form method="post" action="/admin/users" class="stack">
+    <label>Логин <input type="text" name="login" required spellcheck="false" minlength="2"></label>
+    <label>Пароль <input type="password" name="password" required minlength="8"></label>
+    <label class="inline"><input type="checkbox" name="is_admin"> администратор</label>
+    <button type="submit">Создать</button>
+  </form>
+</section>
+{{end}}

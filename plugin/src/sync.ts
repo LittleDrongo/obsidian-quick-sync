@@ -1,0 +1,508 @@
+/**
+ * Движок синхронизации: скан vault → мерж с облаком → загрузка → коммит.
+ * Вся логика сравнения живёт здесь, сервер только хранит шифртекст.
+ */
+import { normalizePath } from "obsidian";
+import { HeadConflictError, type Api } from "./api";
+import {
+  blobKey,
+  decryptBlob,
+  decryptManifest,
+  encryptBlob,
+  encryptManifest,
+  manifestKey,
+  sha256Hex,
+} from "./crypto";
+import { t } from "./i18n";
+import { hasBinaryExt, looksBinary, mergeText } from "./merge";
+import { intervalMs, type FileEntry, type Manifest, type SyncReport } from "./types";
+import type QuickSyncPlugin from "./main";
+
+const MAX_FILE_BYTES = 200 * 1024 * 1024;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function decode(data: Uint8Array): string {
+  return new TextDecoder("utf-8").decode(data);
+}
+
+function encode(text: string): Uint8Array {
+  return new TextEncoder().encode(text);
+}
+
+function newId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sanitizeName(value: string): string {
+  return value.replace(/[\\/:*?"<>|]/g, "-").slice(0, 60) || t("sync.deviceFallback");
+}
+
+export class SyncEngine {
+  /** Пока true, события vault игнорируются: мы сами пишем файлы. */
+  suppress = false;
+
+  private running = false;
+  private queued: string | null = null;
+  private timer: number | null = null;
+  private periodicTimer: number | null = null;
+  private polling = false;
+  private stopped = false;
+
+  constructor(private readonly plugin: QuickSyncPlugin) {}
+
+  stop(): void {
+    this.stopped = true;
+    this.polling = false;
+    this.clearPeriodic();
+    if (this.timer !== null) {
+      window.clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /**
+   * Перезапускает таймер автосинхронизации по настройкам.
+   * Вызывается при загрузке, смене периода и после спаривания.
+   */
+  applyInterval(): void {
+    this.clearPeriodic();
+    if (this.stopped) return;
+    const settings = this.plugin.settings;
+    if (!settings.deviceToken) return;
+    const ms = intervalMs(settings);
+    if (ms <= 0) return;
+    this.periodicTimer = window.setInterval(() => {
+      void this.run("interval");
+    }, ms);
+  }
+
+  private clearPeriodic(): void {
+    if (this.periodicTimer !== null) {
+      window.clearInterval(this.periodicTimer);
+      this.periodicTimer = null;
+    }
+  }
+
+  /** Отложить синхронизацию — например, после правки файла. */
+  schedule(reason: string, delay = 2500): void {
+    if (this.stopped) return;
+    if (this.timer !== null) window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      void this.run(reason);
+    }, delay);
+  }
+
+  /** Запустить цикл. Повторные вызовы складываются в один отложенный. */
+  async run(reason: string): Promise<void> {
+    if (this.stopped) return;
+    if (!this.plugin.settings.deviceToken) return;
+    if (this.running) {
+      this.queued = reason;
+      return;
+    }
+    this.running = true;
+    this.plugin.setStatus(t("status.syncing"));
+    try {
+      let report: SyncReport | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          report = await this.syncOnce();
+          break;
+        } catch (error) {
+          if (error instanceof HeadConflictError && attempt < 2) {
+            await sleep(250);
+            continue;
+          }
+          throw error;
+        }
+      }
+      if (report) {
+        this.plugin.settings.lastSync = Date.now();
+        this.plugin.settings.lastError = "";
+        await this.plugin.saveSettings();
+        this.plugin.reportSync(report);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.plugin.settings.lastError = message;
+      await this.plugin.saveSettings();
+      this.plugin.setStatus(t("status.error", { msg: message }), true);
+      console.error("Quick Sync:", reason, error);
+    } finally {
+      this.running = false;
+      if (this.queued) {
+        const next = this.queued;
+        this.queued = null;
+        window.setTimeout(() => void this.run(next), 400);
+      }
+    }
+  }
+
+  /** Long-poll: узнаём об изменениях с других устройств. */
+  startPolling(): void {
+    if (this.polling || this.stopped || !this.plugin.settings.deviceToken) return;
+    this.polling = true;
+    void this.pollLoop();
+  }
+
+  private async pollLoop(): Promise<void> {
+    while (this.polling && !this.stopped) {
+      const settings = this.plugin.settings;
+      if (!settings.deviceToken || !settings.autoPoll) {
+        await sleep(5000);
+        continue;
+      }
+      try {
+        const head = await this.plugin.api().head(settings.vaultId, settings.baseCommit, 25);
+        if (!this.polling || this.stopped) return;
+        if (head.commit && head.commit !== this.plugin.settings.baseCommit) {
+          await this.run("long-poll");
+        }
+      } catch {
+        await sleep(15000);
+      }
+    }
+  }
+
+  // ---------- основной цикл ----------
+
+  private async syncOnce(): Promise<SyncReport> {
+    const settings = this.plugin.settings;
+    const api = this.plugin.api();
+    const master = this.plugin.masterKeyBytes();
+    if (!master) throw new Error(t("sync.noKey"));
+
+    const bKey = blobKey(master);
+    const mKey = manifestKey(master);
+
+    const head = await api.head(settings.vaultId, "", 0);
+
+    // Сервер потерял историю (хранилище пересоздали) — начинаем заново,
+    // иначе коммит с несуществующим родителем будет вечно получать 409.
+    if (!head.commit && settings.baseCommit) {
+      settings.baseCommit = "";
+      settings.baseManifest = null;
+    }
+
+    let remote: Manifest | null = null;
+    if (head.commit && head.commit !== settings.baseCommit) {
+      const commit = await api.commit(settings.vaultId, head.commit);
+      remote = await this.loadManifest(commit.manifest, mKey);
+    }
+
+    const base: Manifest = settings.baseManifest ?? { v: 1, files: {} };
+    const local = await this.scan();
+    const files: Record<string, FileEntry> = { ...local.files };
+    let conflicts = 0;
+
+    if (remote) {
+      this.suppress = true;
+      try {
+        conflicts = await this.applyRemote(base, remote, local, files, api, bKey);
+      } finally {
+        this.suppress = false;
+      }
+    }
+
+    const changed = Object.entries(files).filter(
+      ([path, entry]) => base.files[path]?.h !== entry.h,
+    );
+    const headSame = head.commit === settings.baseCommit;
+    if (headSame && changed.length === 0) {
+      return {
+        changed: false,
+        files: Object.keys(files).length,
+        added: 0,
+        modified: 0,
+        deleted: 0,
+        conflicts: 0,
+        bytes: 0,
+        commitId: settings.baseCommit,
+      };
+    }
+
+    // Загружаем шифртекст только для изменившихся файлов.
+    const uploads: { ctHash: string; bytes: Uint8Array }[] = [];
+    for (const [path, entry] of changed) {
+      const data = await this.readLocal(path);
+      if (!data) continue;
+      if (sha256Hex(data) !== entry.h) continue; // файл изменился под нами
+      const encrypted = encryptBlob(bKey, settings.vaultId, entry.h, data);
+      uploads.push({ ctHash: encrypted.hash, bytes: encrypted.bytes });
+    }
+
+    let bytes = 0;
+    if (uploads.length > 0) {
+      const missing = new Set(await api.missing(settings.vaultId, uploads.map((u) => u.ctHash)));
+      for (const upload of uploads) {
+        if (!missing.has(upload.ctHash)) continue;
+        await api.putBlob(settings.vaultId, upload.ctHash, upload.bytes);
+        bytes += upload.bytes.length;
+      }
+    }
+
+    const manifest: Manifest = { v: 1, files };
+    const sealed = encryptManifest(mKey, settings.vaultId, encode(JSON.stringify(manifest)));
+    await api.putBlob(settings.vaultId, sealed.hash, sealed.bytes);
+
+    const parents: string[] = [];
+    if (settings.baseCommit) parents.push(settings.baseCommit);
+    if (head.commit && head.commit !== settings.baseCommit) parents.push(head.commit);
+
+    const added = Object.keys(files).filter((p) => !base.files[p]).length;
+    const deleted = Object.keys(base.files).filter((p) => !files[p]).length;
+    const modified = changed.length - added;
+
+    const commit = await api.createCommit(settings.vaultId, {
+      id: newId(),
+      parents,
+      manifest: sealed.hash,
+      stats: {
+        files: Object.keys(files).length,
+        added,
+        modified,
+        deleted,
+        conflicts,
+        bytes,
+      },
+      bytes_added: bytes,
+    });
+
+    settings.baseCommit = commit.id;
+    settings.baseManifest = manifest;
+
+    return {
+      changed: true,
+      files: Object.keys(files).length,
+      added,
+      modified,
+      deleted,
+      conflicts,
+      bytes,
+      commitId: commit.id,
+    };
+  }
+
+  /** Применяет изменения из облака: скачивает, удаляет, мержит. */
+  private async applyRemote(
+    base: Manifest,
+    remote: Manifest,
+    local: Manifest,
+    files: Record<string, FileEntry>,
+    api: Api,
+    bKey: Uint8Array,
+  ): Promise<number> {
+    const settings = this.plugin.settings;
+    let conflicts = 0;
+    const paths = new Set([...Object.keys(base.files), ...Object.keys(remote.files)]);
+
+    for (const path of paths) {
+      const b = base.files[path];
+      const r = remote.files[path];
+      const l = local.files[path];
+
+      // В облаке ничего не менялось — оставляем локальное как есть.
+      if (r?.h === b?.h && Boolean(r) === Boolean(b)) continue;
+
+      const localChanged = l?.h !== b?.h;
+
+      // Только облако изменилось.
+      if (!localChanged) {
+        if (!r) {
+          await this.removeLocal(path);
+          delete files[path];
+        } else {
+          const data = await this.fetchPlain(api, r.h, bKey);
+          files[path] = await this.writeLocal(path, data);
+        }
+        continue;
+      }
+
+      // Обе стороны, но одна удалила.
+      if (!r && l) continue; // изменён локально, удалён в облаке → воскрешаем
+      if (r && !l) {
+        const data = await this.fetchPlain(api, r.h, bKey);
+        files[path] = await this.writeLocal(path, data);
+        continue;
+      }
+      if (!r && !l) {
+        delete files[path];
+        continue;
+      }
+      if (r && l && r.h === l.h) continue;
+
+      // Обе стороны изменили файл — мержим.
+      const localData = await this.readLocal(path);
+      if (!localData) {
+        const data = await this.fetchPlain(api, r.h, bKey);
+        files[path] = await this.writeLocal(path, data);
+        continue;
+      }
+      const remoteData = await this.fetchPlain(api, r.h, bKey);
+
+      const binary = hasBinaryExt(path) || looksBinary(localData) || looksBinary(remoteData);
+      if (binary) {
+        const copyPath = await this.conflictPath(path);
+        files[copyPath] = await this.writeLocal(copyPath, remoteData);
+        conflicts++;
+        continue;
+      }
+
+      const baseData = b ? await this.fetchPlain(api, b.h, bKey) : new Uint8Array(0);
+      const outcome = mergeText(decode(baseData), decode(localData), decode(remoteData));
+
+      if (!outcome.conflict) {
+        files[path] = await this.writeLocal(path, encode(outcome.text));
+        continue;
+      }
+
+      // Настоящий конфликт: локальный файл не трогаем, удалённый — копией.
+      const copyPath = await this.conflictPath(path);
+      files[copyPath] = await this.writeLocal(copyPath, remoteData);
+      conflicts++;
+    }
+
+    return conflicts;
+  }
+
+  // ---------- файлы ----------
+
+  private adapter() {
+    return this.plugin.app.vault.adapter;
+  }
+
+  private shouldSkip(path: string): boolean {
+    // Любой сегмент, начинающийся с точки, — служебный: .obsidian, .trash,
+    // .git, .github-sync-backup и подобные бэкапы. Синхронизировать их нельзя:
+    // внутри токены, ключи и целые копии vault.
+    for (const segment of path.split("/")) {
+      if (segment.startsWith(".")) return true;
+    }
+    const excludes = this.plugin.settings.excludes
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const pattern of excludes) {
+      if (path === pattern || path.startsWith(pattern.replace(/\/$/, "") + "/")) return true;
+      if (pattern.startsWith("*.") && path.endsWith(pattern.slice(1))) return true;
+    }
+    return false;
+  }
+
+  /** Полный скан vault с кэшем по size+mtime. */
+  private async scan(): Promise<Manifest> {
+    const adapter = this.adapter();
+    const cached = this.plugin.settings.cache;
+    const nextCache: Record<string, { h: string; s: number; m: number }> = {};
+    const files: Record<string, FileEntry> = {};
+
+    const walk = async (dir: string): Promise<void> => {
+      const listed = await adapter.list(dir);
+      for (const file of listed.files) {
+        const path = normalizePath(file);
+        if (this.shouldSkip(path)) continue;
+        const stat = await adapter.stat(path);
+        if (!stat || stat.type !== "file") continue;
+        const size = stat.size ?? 0;
+        const mtime = stat.mtime ?? 0;
+        if (size > MAX_FILE_BYTES) {
+          console.warn("Quick Sync: пропущен большой файл", path, size);
+          continue;
+        }
+        let hash = "";
+        const known = cached[path];
+        if (known && known.s === size && known.m === mtime) hash = known.h;
+        if (!hash) {
+          const data = new Uint8Array(await adapter.readBinary(path));
+          hash = sha256Hex(data);
+        }
+        files[path] = { h: hash, s: size, m: mtime };
+        nextCache[path] = { h: hash, s: size, m: mtime };
+      }
+      for (const folder of listed.folders) {
+        const path = normalizePath(folder);
+        if (this.shouldSkip(path)) continue;
+        await walk(path);
+      }
+    };
+
+    await walk("");
+    this.plugin.settings.cache = nextCache;
+    return { v: 1, files };
+  }
+
+  private async readLocal(path: string): Promise<Uint8Array | null> {
+    const adapter = this.adapter();
+    if (!(await adapter.exists(path))) return null;
+    return new Uint8Array(await adapter.readBinary(path));
+  }
+
+  private async writeLocal(path: string, data: Uint8Array): Promise<FileEntry> {
+    const adapter = this.adapter();
+    const dir = path.split("/").slice(0, -1).join("/");
+    if (dir && !(await adapter.exists(dir))) {
+      await adapter.mkdir(dir);
+    }
+    const copy = new Uint8Array(data.length);
+    copy.set(data);
+    await adapter.writeBinary(path, copy.buffer);
+    const stat = await adapter.stat(path);
+    return {
+      h: sha256Hex(copy),
+      s: copy.length,
+      m: stat?.mtime ?? Date.now(),
+    };
+  }
+
+  private async removeLocal(path: string): Promise<void> {
+    const adapter = this.adapter();
+    if (await adapter.exists(path)) await adapter.remove(path);
+  }
+
+  private async fetchPlain(api: Api, hash: string, key: Uint8Array): Promise<Uint8Array> {
+    const encrypted = await api.getBlob(this.plugin.settings.vaultId, hash);
+    const plain = decryptBlob(key, this.plugin.settings.vaultId, hash, encrypted);
+    if (sha256Hex(plain) !== hash) {
+      throw new Error(t("sync.badBlob"));
+    }
+    return plain;
+  }
+
+  private async loadManifest(hash: string, key: Uint8Array): Promise<Manifest> {
+    const encrypted = await this.plugin.api().getBlob(this.plugin.settings.vaultId, hash);
+    const json = decryptManifest(key, this.plugin.settings.vaultId, encrypted);
+    const parsed = JSON.parse(decode(json)) as Manifest;
+    if (!parsed || parsed.v !== 1 || typeof parsed.files !== "object") {
+      throw new Error(t("sync.badManifest"));
+    }
+    return parsed;
+  }
+
+  private async conflictPath(path: string): Promise<string> {
+    const slash = path.lastIndexOf("/");
+    const dot = path.lastIndexOf(".");
+    const stem = dot > slash ? path.slice(0, dot) : path;
+    const ext = dot > slash ? path.slice(dot) : "";
+    const device = sanitizeName(this.plugin.settings.deviceName);
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate(),
+    ).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}-${String(
+      now.getMinutes(),
+    ).padStart(2, "0")}`;
+
+    let candidate = `${stem} (${t("sync.conflictLabel")} · ${device} · ${stamp})${ext}`;
+    let counter = 2;
+    while (await this.adapter().exists(candidate)) {
+      candidate = `${stem} (${t("sync.conflictLabel")} · ${device} · ${stamp} ${counter})${ext}`;
+      counter++;
+    }
+    return candidate;
+  }
+}

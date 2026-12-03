@@ -1,0 +1,212 @@
+/* Quick Sync: минимальное оформление модалок и настроек. */
+
+.qs-muted {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin-bottom: 12px;
+}
+
+.qs-wide {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.qs-interval-input {
+  width: 80px;
+  margin-right: 8px;
+}
+
+.qs-status {
+  min-height: 1.4em;
+  margin: 10px 0;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.qs-error {
+  color: var(--text-error);
+}
+
+.qs-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.qs-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 20px;
+  font-size: var(--font-ui-small);
+}
+
+.qs-words {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.qs-word {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+
+.qs-word b {
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.qs-journal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.qs-commit {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.qs-commit-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--font-ui-small);
+}
+
+.qs-commit-head span {
+  color: var(--text-muted);
+}
+
+.qs-commit-stats {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  margin-top: 2px;
+}
+
+/* Панель статуса в правой колонке */
+
+.qs-view {
+  padding: 4px 2px;
+}
+
+.qs-view-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.qs-view-head-text b {
+  font-size: var(--font-ui-small);
+}
+
+.qs-view-sub {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.qs-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-top: 4px;
+  flex: 0 0 auto;
+  background: var(--text-faint);
+}
+
+.qs-dot-ok {
+  background: var(--color-green);
+}
+
+.qs-dot-error {
+  background: var(--color-red);
+}
+
+.qs-dot-idle {
+  background: var(--text-faint);
+}
+
+.qs-view-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.qs-view-actions button {
+  width: 100%;
+}
+
+.qs-block {
+  width: 100%;
+}
+
+.qs-view-section {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 14px 0 6px;
+}
+
+.qs-view-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 12px;
+  font-size: var(--font-ui-small);
+  padding: 3px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.qs-view-row:last-child {
+  border-bottom: none;
+}
+
+.qs-view-label {
+  color: var(--text-muted);
+  flex: 0 0 auto;
+}
+
+.qs-view-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  word-break: break-word;
+}
+
+.qs-view-warn {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 170, 0, 0.12);
+  color: var(--text-warning);
+  font-size: var(--font-ui-smaller);
+}
+
+.qs-view-error {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 80, 80, 0.12);
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+  word-break: break-word;
+}

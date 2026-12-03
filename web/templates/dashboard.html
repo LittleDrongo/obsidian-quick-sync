@@ -1,0 +1,25 @@
+{{define "content"}}
+<div class="head-row">
+  <h1>Хранилища</h1>
+</div>
+
+<div class="grid">
+{{range .Vaults}}
+  <a class="card vault" href="/vaults/{{.ID}}">
+    <h2>{{.Name}}</h2>
+    <p class="muted">Голова: {{.HeadShort}}</p>
+    <p class="muted small">Занято {{.Used}} · создано {{.Created}}</p>
+  </a>
+{{else}}
+  <p class="muted">Пока нет ни одного хранилища.</p>
+{{end}}
+</div>
+
+<section class="card">
+  <h2>Новое хранилище</h2>
+  <form method="post" action="/vaults" class="row">
+    <input type="text" name="name" placeholder="Например, Заметки" required>
+    <button type="submit">Создать</button>
+  </form>
+</section>
+{{end}}

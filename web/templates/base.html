@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · Quick Sync</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">Quick<span>Sync</span></a>
+  {{if .User}}
+  <nav class="nav">
+    <a href="/">Хранилища</a>
+    {{if .User.IsAdmin}}<a href="/admin">Админка</a>{{end}}
+    <form method="post" action="/logout"><button type="submit" class="ghost">Выйти</button></form>
+  </nav>
+  {{end}}
+</header>
+<main class="wrap">
+{{template "content" .}}
+</main>
+<footer class="foot">Quick Sync {{.Version}}</footer>
+</body>
+</html>

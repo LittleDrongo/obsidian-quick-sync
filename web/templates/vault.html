@@ -1,0 +1,82 @@
+{{define "content"}}
+<div class="head-row">
+  <div>
+    <p class="crumb"><a href="/">Хранилища</a> / {{.Vault.Name}}</p>
+    <h1>{{.Vault.Name}}</h1>
+  </div>
+</div>
+
+<section class="card">
+  <div class="stats">
+    <div><span class="label">Занято</span><span class="value">{{.UsedBytes}}</span></div>
+    <div><span class="label">Квота</span><span class="value">{{.Quota}}</span></div>
+    <div><span class="label">Голова</span><span class="value mono">{{if .Vault.HeadCommit}}{{.Vault.HeadCommit}}{{else}}нет коммитов{{end}}</span></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Подключить устройство</h2>
+  <p class="muted">Ссылка одноразовая, живёт 15 минут. Пароль хранилища задаётся
+  в плагине Obsidian и на сервер не попадает.</p>
+  <form method="post" action="/vaults/{{.Vault.ID}}/invites">
+    <button type="submit">Создать ссылку</button>
+  </form>
+  {{if .InviteURL}}
+  <div class="invite">
+    <p class="label">Ссылка для плагина (до {{.InviteExp}})</p>
+    <input type="text" readonly value="{{.InviteURL}}" onclick="this.select()">
+  </div>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Устройства</h2>
+  {{if .Devices}}
+  <table>
+    <thead><tr><th>Название</th><th>Подключено</th><th>Активность</th><th>Статус</th><th></th></tr></thead>
+    <tbody>
+    {{range .Devices}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td class="muted">{{dt .CreatedAt}}</td>
+        <td class="muted">{{dt .LastSeen}}</td>
+        <td>{{if .RevokedAt}}<span class="bad">отозвано</span>{{else}}<span class="good">активно</span>{{end}}</td>
+        <td class="right">
+          {{if not .RevokedAt}}
+          <form method="post" action="/vaults/{{$.Vault.ID}}/devices/{{.ID}}/revoke">
+            <button type="submit" class="danger small">Отозвать</button>
+          </form>
+          {{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">Ни одно устройство ещё не подключено.</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Журнал</h2>
+  {{if .Commits}}
+  <table>
+    <thead><tr><th>Когда</th><th>Устройство</th><th>Файлов</th><th>Изменения</th><th>Конфликты</th><th>Объём</th></tr></thead>
+    <tbody>
+    {{range .Commits}}
+      <tr>
+        <td class="mono small">{{.Created}}</td>
+        <td>{{.Device}}</td>
+        <td>{{.Files}}</td>
+        <td class="muted small">+{{.Added}} ~{{.Modified}} −{{.Deleted}}</td>
+        <td>{{if .Conflicts}}<span class="bad">{{.Conflicts}}</span>{{else}}<span class="muted">0</span>{{end}}</td>
+        <td class="muted small">{{.Bytes}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">Коммитов пока нет — подключите плагин и запустите первую синхронизацию.</p>
+  {{end}}
+</section>
+{{end}}

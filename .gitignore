@@ -1,0 +1,37 @@
+# Сборка и артефакты
+/.bin/
+/bin/
+/.tmp/
+*.exe
+
+# Конфиги с секретами
+config.yaml
+config.local.yaml
+config_deploy.yaml
+config_deploy.local.yaml
+.env
+
+# Данные сервера
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Плагин
+plugin/node_modules/
+plugin/.tmp/
+plugin/main.js
+plugin/main.js.map
+plugin/*.zip
+plugin/.data/
+node_modules/
+
+# Разработка
+.DS_Store
+Thumbs.db
+*.log
+coverage.out
+coverage.html
+.idea/
+.vscode/
+*.swp

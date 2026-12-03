@@ -1,0 +1,48 @@
+name: Release plugin
+
+# Собирает плагин и прикладывает бандл к GitHub-релизу.
+# Тег должен совпадать с version в plugin/manifest.json.
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: plugin/package-lock.json
+
+      - name: Проверить, что тег совпадает с версией манифеста
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version=$(node -p "require('./plugin/manifest.json').version")
+          if [ "$tag" != "$version" ]; then
+            echo "Тег $tag не совпадает с версией манифеста $version" >&2
+            exit 1
+          fi
+
+      - name: Собрать плагин
+        working-directory: plugin
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Приложить файлы к релизу
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            plugin/main.js
+            plugin/manifest.json
+            plugin/styles.css
+          fail_on_unmatched_files: true

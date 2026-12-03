@@ -1,0 +1,208 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"time"
+
+	"quicksync/internal/auth"
+	"quicksync/internal/model"
+)
+
+type vaultDTO struct {
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	HeadCommit string    `json:"head_commit"`
+	HasKey     bool      `json:"has_key"`
+	UsedBytes  int64     `json:"used_bytes"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+func (s *Server) vaultDTO(r *http.Request, v *model.Vault) vaultDTO {
+	used, _ := s.repo.BlobBytes(r.Context(), v.ID)
+	return vaultDTO{
+		ID:         v.ID,
+		Name:       v.Name,
+		HeadCommit: v.HeadCommit,
+		HasKey:     v.KeyEnvelope != "",
+		UsedBytes:  used,
+		CreatedAt:  v.CreatedAt,
+	}
+}
+
+func (s *Server) apiVaults(w http.ResponseWriter, r *http.Request) {
+	vaults, err := s.repo.VaultsForUser(r.Context(), userFrom(r.Context()).ID)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось прочитать хранилища")
+		return
+	}
+	out := make([]vaultDTO, 0, len(vaults))
+	for i := range vaults {
+		out = append(out, s.vaultDTO(r, &vaults[i]))
+	}
+	s.json(w, http.StatusOK, map[string]any{"vaults": out})
+}
+
+func (s *Server) apiVaultCreate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.fail(w, http.StatusBadRequest, "некорректный запрос")
+		return
+	}
+	name := req.Name
+	if name == "" {
+		name = "Моё хранилище"
+	}
+	vault := &model.Vault{
+		ID:         auth.NewID(),
+		OwnerID:    userFrom(r.Context()).ID,
+		Name:       truncate(name, 200),
+		QuotaBytes: s.cfg.Limits.VaultQuotaBytes,
+	}
+	if err := s.repo.CreateVault(r.Context(), vault); err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось создать хранилище")
+		return
+	}
+	s.repo.Audit(r.Context(), vault.OwnerID, "vault_create", vault.ID)
+	s.json(w, http.StatusCreated, map[string]any{"vault": s.vaultDTO(r, vault)})
+}
+
+func (s *Server) apiVault(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	s.json(w, http.StatusOK, map[string]any{"vault": s.vaultDTO(r, vault)})
+}
+
+func (s *Server) apiInviteCreate(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	token := auth.RandomToken(24)
+	invite := &model.Invite{
+		ID:        auth.NewID(),
+		VaultID:   vault.ID,
+		TokenHash: hashToken(token),
+		ExpiresAt: time.Now().UTC().Add(s.cfg.InviteTTL()),
+	}
+	if err := s.repo.CreateInvite(r.Context(), invite); err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось создать приглашение")
+		return
+	}
+	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "invite_create", vault.ID)
+	s.json(w, http.StatusCreated, map[string]any{
+		"token":      token,
+		"url":        s.cfg.Server.PublicURL + "/pair?v=" + vault.ID + "&t=" + token,
+		"expires_at": invite.ExpiresAt,
+	})
+}
+
+func (s *Server) apiDevices(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	devices, err := s.repo.ListDevices(r.Context(), vault.ID)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось прочитать устройства")
+		return
+	}
+	out := make([]map[string]any, 0, len(devices))
+	for i := range devices {
+		d := &devices[i]
+		out = append(out, map[string]any{
+			"id":         d.ID,
+			"name":       d.Name,
+			"last_seen":  d.LastSeen,
+			"created_at": d.CreatedAt,
+			"revoked":    d.RevokedAt != nil,
+		})
+	}
+	s.json(w, http.StatusOK, map[string]any{"devices": out})
+}
+
+func (s *Server) apiDeviceRevoke(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.vaultForUser(w, r)
+	if !ok {
+		return
+	}
+	device, err := s.repo.DeviceByID(r.Context(), r.PathValue("did"))
+	if err != nil || device.VaultID != vault.ID {
+		s.fail(w, http.StatusNotFound, "устройство не найдено")
+		return
+	}
+	if err := s.repo.RevokeDevice(r.Context(), device.ID, time.Now().UTC()); err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось отозвать устройство")
+		return
+	}
+	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "device_revoke", device.ID)
+	s.json(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) apiJournal(w http.ResponseWriter, r *http.Request) {
+	vaultID := r.PathValue("id")
+	limit := 50
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 200 {
+			limit = n
+		}
+	}
+	var before time.Time
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		if t, err := time.Parse(time.RFC3339, raw); err == nil {
+			before = t
+		}
+	}
+	commits, err := s.repo.ListCommits(r.Context(), vaultID, limit, before)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось прочитать журнал")
+		return
+	}
+	devices, _ := s.repo.ListDevices(r.Context(), vaultID)
+	names := make(map[string]string, len(devices))
+	for _, d := range devices {
+		names[d.ID] = d.Name
+	}
+	out := make([]commitDTO, 0, len(commits))
+	for i := range commits {
+		out = append(out, commitToDTO(&commits[i], names))
+	}
+	s.json(w, http.StatusOK, map[string]any{"commits": out})
+}
+
+type commitDTO struct {
+	ID         string          `json:"id"`
+	VaultID    string          `json:"vault_id"`
+	Parents    []string        `json:"parents"`
+	Manifest   string          `json:"manifest"`
+	Stats      json.RawMessage `json:"stats"`
+	BytesAdded int64           `json:"bytes_added"`
+	Device     string          `json:"device"`
+	CreatedAt  time.Time       `json:"created_at"`
+}
+
+func commitToDTO(c *model.Commit, names map[string]string) commitDTO {
+	stats := json.RawMessage(c.Stats)
+	if len(stats) == 0 || !json.Valid(stats) {
+		stats = json.RawMessage("{}")
+	}
+	device := names[c.AuthorDevice]
+	if device == "" {
+		device = "неизвестное устройство"
+	}
+	return commitDTO{
+		ID:         c.ID,
+		VaultID:    c.VaultID,
+		Parents:    c.Parents,
+		Manifest:   c.Manifest,
+		Stats:      stats,
+		BytesAdded: c.BytesAdded,
+		Device:     device,
+		CreatedAt:  c.CreatedAt,
+	}
+}

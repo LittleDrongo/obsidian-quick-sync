@@ -1,0 +1,25 @@
+# Пример конфигурации Quick Sync.
+# Скопируйте в config.yaml рядом с бинарником и заполните DSN.
+# При первом запуске сервер сам создаст config.yaml из значений по умолчанию,
+# но с sqlite — для сервера нужен postgres.
+
+server:
+  host: 127.0.0.1        # за nginx слушаем только localhost
+  port: 8095
+  public_url: https://sync.example.com
+
+database:
+  driver: postgres       # postgres | sqlite
+  dsn: "host=127.0.0.1 port=5432 user=quicksync password=ЗАМЕНИТЬ dbname=quicksync sslmode=disable TimeZone=UTC"
+  max_open: 10
+
+storage:
+  blobs_dir: data/blobs  # относительно рабочего каталога /app
+
+limits:
+  max_blob_bytes: 209715200     # 200 МБ на файл
+  vault_quota_bytes: 107374182400  # 100 ГБ на хранилище
+
+auth:
+  session_ttl_hours: 720
+  invite_ttl_min: 15

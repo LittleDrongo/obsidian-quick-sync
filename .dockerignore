@@ -1,0 +1,12 @@
+.git
+.bin
+.tmp
+node_modules
+plugin/node_modules
+plugin/main.js
+plugin/.tmp
+data
+*.db
+config.yaml
+config_deploy.yaml
+docs

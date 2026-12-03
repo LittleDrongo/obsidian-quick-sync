@@ -1,0 +1,15 @@
+{{define "content"}}
+<section class="card narrow">
+  <h1>Вход</h1>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <form method="post" action="/login" class="stack">
+    <label>Логин
+      <input type="text" name="login" required autofocus autocomplete="username" spellcheck="false">
+    </label>
+    <label>Пароль
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit">Войти</button>
+  </form>
+</section>
+{{end}}
