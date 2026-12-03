@@ -66,6 +66,12 @@ func (r *Repo) ListUsers(ctx context.Context) ([]model.User, error) {
 	return users, err
 }
 
+// SetUserQuota задаёт личный лимит пользователя (0 — общий из конфига).
+func (r *Repo) SetUserQuota(ctx context.Context, userID string, quota int64) error {
+	return r.db.WithContext(ctx).Model(&model.User{}).
+		Where("id = ?", userID).Update("quota_bytes", quota).Error
+}
+
 // ---------- сессии ----------
 
 // CreateSession сохраняет сессию (id — хэш токена).

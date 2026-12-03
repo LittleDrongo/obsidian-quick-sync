@@ -68,6 +68,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /vaults/{id}/devices/{did}/revoke", s.asPageUser(s.pageDeviceRevoke))
 	mux.HandleFunc("GET /admin", s.asPageAdmin(s.pageAdmin))
 	mux.HandleFunc("POST /admin/users", s.asPageAdmin(s.pageUserCreate))
+	mux.HandleFunc("POST /admin/users/{id}/quota", s.asPageAdmin(s.pageUserQuota))
 
 	// API: аккаунты и панель.
 	mux.HandleFunc("POST /api/v1/auth/login", s.apiLogin)
@@ -75,6 +76,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/me", s.asUser(s.apiMe))
 	mux.HandleFunc("GET /api/v1/users", s.asAdmin(s.apiUsers))
 	mux.HandleFunc("POST /api/v1/users", s.asAdmin(s.apiUserCreate))
+	mux.HandleFunc("PUT /api/v1/users/{id}", s.asAdmin(s.apiUserUpdate))
 
 	// API: хранилища.
 	mux.HandleFunc("GET /api/v1/vaults", s.asUser(s.apiVaults))

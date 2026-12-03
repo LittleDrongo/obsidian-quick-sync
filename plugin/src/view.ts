@@ -84,7 +84,7 @@ export class SyncView extends ItemView {
     this.loading = true;
     try {
       const api = this.plugin.api();
-      this.commits = await api.journal(settings.vaultId, 5);
+      this.commits = await api.journal(settings.vaultId, 10);
       const usage = await api.usage(settings.vaultId);
       this.usage = {
         used: usage.used_bytes,
@@ -171,6 +171,25 @@ export class SyncView extends ItemView {
     );
 
     root.createDiv({ cls: "qs-view-section", text: t("view.cloud") });
+    if (this.usage) {
+      const quota = this.usage.quota;
+      const percent = quota > 0 ? Math.min(100, (this.usage.total / quota) * 100) : 0;
+      const box = root.createDiv({ cls: "qs-usage" });
+      const head = box.createDiv({ cls: "qs-usage-head" });
+      head.createSpan({ text: t("view.usedTotal") });
+      head.createSpan({
+        cls: "qs-usage-value",
+        text: `${formatBytes(this.usage.total)} / ${formatBytes(quota)}`,
+      });
+      const bar = box.createDiv({ cls: "qs-bar" });
+      const fill = bar.createDiv({ cls: "qs-bar-fill" });
+      fill.style.width = `${percent > 0 && percent < 1 ? 1 : percent}%`;
+      if (percent >= 90) fill.addClass("qs-bar-danger");
+      else if (percent >= 70) fill.addClass("qs-bar-warn");
+      this.row(root, t("view.usedVault"), formatBytes(this.usage.used));
+    }
+
+    root.createDiv({ cls: "qs-view-section", text: t("view.journal") });
     if (this.loading && this.commits === null) {
       root.createDiv({ cls: "qs-view-sub", text: t("common.loading") });
       return;
@@ -179,34 +198,29 @@ export class SyncView extends ItemView {
       root.createDiv({ cls: "qs-view-error", text: this.loadError });
       return;
     }
-    if (!this.commits || this.commits.length === 0) {
+
+    const list = root.createDiv({ cls: "qs-journal-list" });
+    if (this.commits && this.commits.length > 0) {
+      const head = list.createDiv({ cls: "qs-jhead" });
+      head.createSpan({ text: t("view.when") });
+      head.createSpan({ text: t("view.author") });
+
+      for (const commit of this.commits) {
+        const row = list.createDiv({ cls: "qs-jrow" });
+        const left = row.createDiv({ cls: "qs-jrow-left" });
+        left.createSpan({ cls: "qs-jrow-date", text: formatShort(commit.created_at) });
+        const stats = commit.stats ?? {};
+        const meta = [`${stats.files ?? 0}`];
+        if (stats.conflicts) meta.push(t("view.conflicts", { count: stats.conflicts }));
+        if (commit.parents.length > 1) meta.push(t("view.merge"));
+        left.createSpan({ cls: "qs-jrow-meta", text: meta.join(" · ") });
+        row.createSpan({ cls: "qs-jrow-device", text: commit.device });
+      }
+    } else {
       root.createDiv({ cls: "qs-view-sub", text: t("view.emptyHistory") });
-      return;
     }
 
-    const latest = this.commits[0];
-    const stats = latest.stats ?? {};
-    this.row(root, t("view.lastCommit"), formatShort(latest.created_at));
-    this.row(root, t("view.author"), latest.device);
-    this.row(
-      root,
-      t("view.files"),
-      String(stats.files ?? 0) +
-        ` · +${stats.added ?? 0} ~${stats.modified ?? 0} −${stats.deleted ?? 0}`,
-    );
-    if (this.usage) {
-      this.row(root, t("view.usedVault"), formatBytes(this.usage.used));
-      this.row(
-        root,
-        t("view.usedTotal"),
-        `${formatBytes(this.usage.total)} / ${formatBytes(this.usage.quota)}`,
-      );
-    }
-    if (latest.parents.length > 1) {
-      this.row(root, t("view.type"), t("view.merge"));
-    }
-    if (stats.conflicts) {
-      root.createDiv({ cls: "qs-view-warn", text: t("view.conflicts", { count: stats.conflicts }) });
-    }
+    const all = root.createEl("button", { text: t("view.journalAll"), cls: "qs-block" });
+    all.onclick = () => new JournalModal(this.app, this.plugin).open();
   }
 }

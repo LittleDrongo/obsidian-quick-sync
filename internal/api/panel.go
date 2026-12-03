@@ -30,13 +30,23 @@ type pageData struct {
 	Devices   []model.Device
 	Commits   []commitView
 	Users     []model.User
+	AdminUsers []adminUserRow
 	InviteURL string
 	InviteExp string
 	Quota     string
 }
 
-type vaultCard struct {
-	ID        string
+type adminUserRow struct {
+	ID      string
+	Login   string
+	IsAdmin bool
+	Created string
+	Used    string
+	Quota   string
+	QuotaGB float64
+}
+
+type vaultCard struct {	ID        string
 	Name      string
 	HeadShort string
 	Used      string
@@ -404,12 +414,62 @@ func (s *Server) pageDeviceRevoke(w http.ResponseWriter, r *http.Request) {
 // ---------- админка ----------
 
 func (s *Server) pageAdmin(w http.ResponseWriter, r *http.Request) {
+	s.renderAdmin(w, r, "")
+}
+
+// renderAdmin собирает таблицу аккаунтов с расходом и лимитом.
+func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, message string) {
 	users, err := s.repo.ListUsers(r.Context())
 	if err != nil {
 		http.Error(w, "не удалось прочитать аккаунты", http.StatusInternalServerError)
 		return
 	}
-	s.render(w, r, "admin.html", pageData{Title: "Админка", Users: users})
+	rows := make([]adminUserRow, 0, len(users))
+	for i := range users {
+		user := &users[i]
+		used, _ := s.repo.UserBlobBytes(r.Context(), user.ID)
+		quota := s.userQuota(user)
+		rows = append(rows, adminUserRow{
+			ID:      user.ID,
+			Login:   user.Login,
+			IsAdmin: user.IsAdmin,
+			Created: user.CreatedAt.Local().Format("02.01.2006"),
+			Used:    humanBytes(used),
+			Quota:   humanBytes(quota),
+			QuotaGB: float64(quota) / float64(1<<30),
+		})
+	}
+	s.render(w, r, "admin.html", pageData{
+		Title:      "Админка",
+		AdminUsers: rows,
+		Error:      message,
+	})
+}
+
+// pageUserQuota сохраняет личный лимит пользователя.
+func (s *Server) pageUserQuota(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "запрос отклонён", http.StatusForbidden)
+		return
+	}
+	raw := strings.ReplaceAll(strings.TrimSpace(r.FormValue("quota_gb")), ",", ".")
+	gb, err := strconv.ParseFloat(raw, 64)
+	if err != nil || gb < 0 {
+		http.Error(w, "лимит должен быть неотрицательным числом гигабайт", http.StatusBadRequest)
+		return
+	}
+	user, err := s.repo.UserByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	bytes := int64(gb * float64(1<<30))
+	if err := s.repo.SetUserQuota(r.Context(), user.ID, bytes); err != nil {
+		http.Error(w, "не удалось сохранить лимит", http.StatusInternalServerError)
+		return
+	}
+	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "user_quota", user.Login)
+	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
 func (s *Server) pageUserCreate(w http.ResponseWriter, r *http.Request) {
@@ -419,8 +479,7 @@ func (s *Server) pageUserCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := s.createUser(r, r.FormValue("login"), r.FormValue("password"), r.FormValue("is_admin") == "on")
 	if err != nil {
-		users, _ := s.repo.ListUsers(r.Context())
-		s.render(w, r, "admin.html", pageData{Title: "Админка", Users: users, Error: err.Error()})
+		s.renderAdmin(w, r, err.Error())
 		return
 	}
 	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "user_create", r.FormValue("login"))

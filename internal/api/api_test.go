@@ -321,6 +321,23 @@ func TestVaultRenameUsageDelete(t *testing.T) {
 		t.Fatalf("квота не отдана: %v", usage)
 	}
 
+	// Личный лимит из админки подхватывается в usage.
+	response = do(t, client, http.MethodGet, ts.URL+"/api/v1/me", nil, nil)
+	expectStatus(t, response, http.StatusOK)
+	me := decode(t, response)
+	adminID := me["user"].(map[string]any)["id"].(string)
+	response = doJSON(t, client, http.MethodPut, ts.URL+"/api/v1/users/"+adminID,
+		map[string]int64{"quota_bytes": 5 << 30}, nil)
+	expectStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+
+	response = do(t, client, http.MethodGet, ts.URL+"/api/v1/vaults/"+vaultID+"/usage", nil, auth)
+	expectStatus(t, response, http.StatusOK)
+	usage = decode(t, response)
+	if usage["quota_bytes"].(float64) != float64(5<<30) {
+		t.Fatalf("личный лимит не применился: %v", usage["quota_bytes"])
+	}
+
 	// Удаление владельцем.
 	response = do(t, client, http.MethodDelete, ts.URL+"/api/v1/vaults/"+vaultID, nil, nil)
 	expectStatus(t, response, http.StatusOK)

@@ -80,6 +80,33 @@ func (s *Server) apiUserCreate(w http.ResponseWriter, r *http.Request) {
 	s.json(w, http.StatusCreated, map[string]any{"user": publicUser(user)})
 }
 
+// apiUserUpdate задаёт личный лимит пользователя.
+func (s *Server) apiUserUpdate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		QuotaBytes int64 `json:"quota_bytes"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.fail(w, http.StatusBadRequest, "некорректный запрос")
+		return
+	}
+	if req.QuotaBytes < 0 {
+		s.fail(w, http.StatusBadRequest, "лимит не может быть отрицательным")
+		return
+	}
+	user, err := s.repo.UserByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, http.StatusNotFound, "аккаунт не найден")
+		return
+	}
+	if err := s.repo.SetUserQuota(r.Context(), user.ID, req.QuotaBytes); err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось сохранить лимит")
+		return
+	}
+	user.QuotaBytes = req.QuotaBytes
+	s.repo.Audit(r.Context(), userFrom(r.Context()).ID, "user_quota", user.Login)
+	s.json(w, http.StatusOK, map[string]any{"user": publicUser(user)})
+}
+
 // createUser — общая логика для API и панели. Логин произвольный, не обязательно email.
 func (s *Server) createUser(r *http.Request, login, password string, isAdmin bool) (*model.User, error) {
 	login = normalizeLogin(login)
@@ -146,14 +173,23 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *mode
 	return nil
 }
 
+// userQuota возвращает действующий лимит: личный, иначе общий из конфига.
+func (s *Server) userQuota(user *model.User) int64 {
+	if user != nil && user.QuotaBytes > 0 {
+		return user.QuotaBytes
+	}
+	return s.cfg.Limits.UserQuotaBytes
+}
+
 func publicUser(u *model.User) map[string]any {
 	if u == nil {
 		return nil
 	}
 	return map[string]any{
-		"id":       u.ID,
-		"login":    u.Login,
-		"is_admin": u.IsAdmin,
+		"id":          u.ID,
+		"login":       u.Login,
+		"is_admin":    u.IsAdmin,
+		"quota_bytes": u.QuotaBytes,
 	}
 }
 

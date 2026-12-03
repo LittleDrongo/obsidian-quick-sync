@@ -50,6 +50,8 @@ type User struct {
 	PassHash  string    `gorm:"size:255;not null"`
 	IsAdmin   bool      `gorm:"not null;default:false"`
 	CreatedAt time.Time `gorm:"autoCreateTime"`
+	// QuotaBytes — личный лимит; 0 означает общий лимит из конфига.
+	QuotaBytes int64 `gorm:"not null;default:0"`
 }
 
 // Session — сессия веб-панели. Хранится хэш токена, не сам токен.

@@ -6,17 +6,26 @@
 <section class="card">
   <h2>Аккаунты</h2>
   <table>
-    <thead><tr><th>Логин</th><th>Роль</th><th>Создан</th></tr></thead>
+    <thead><tr><th>Логин</th><th>Роль</th><th>Занято</th><th>Лимит</th><th>Создан</th></tr></thead>
     <tbody>
-    {{range .Users}}
+    {{range .AdminUsers}}
       <tr>
         <td>{{.Login}}</td>
         <td>{{if .IsAdmin}}администратор{{else}}пользователь{{end}}</td>
-        <td class="muted">{{dt .CreatedAt}}</td>
+        <td class="muted">{{.Used}}</td>
+        <td>
+          <form method="post" action="/admin/users/{{.ID}}/quota" class="row">
+            <input type="number" name="quota_gb" step="0.1" min="0" value="{{printf "%.1f" .QuotaGB}}" class="quota-input">
+            <span class="muted small">ГБ</span>
+            <button type="submit" class="small">Сохранить</button>
+          </form>
+        </td>
+        <td class="muted">{{.Created}}</td>
       </tr>
     {{end}}
     </tbody>
   </table>
+  <p class="muted small">0 ГБ — использовать общий лимит из конфига.</p>
 </section>
 
 <section class="card">

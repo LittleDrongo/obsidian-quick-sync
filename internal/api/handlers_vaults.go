@@ -155,11 +155,12 @@ func (s *Server) apiVaultUsage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusInternalServerError, "не удалось посчитать объём")
 		return
 	}
+	owner, _ := s.repo.UserByID(r.Context(), vault.OwnerID)
 	s.json(w, http.StatusOK, map[string]any{
 		"vault_id":         vault.ID,
 		"used_bytes":       used,
 		"owner_used_bytes": ownerUsed,
-		"quota_bytes":      s.cfg.Limits.UserQuotaBytes,
+		"quota_bytes":      s.userQuota(owner),
 	})
 }
 

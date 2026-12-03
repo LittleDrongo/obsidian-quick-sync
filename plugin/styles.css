@@ -210,3 +210,95 @@
   font-size: var(--font-ui-smaller);
   word-break: break-word;
 }
+
+/* Прогресс квоты и компактный журнал в панели */
+
+.qs-usage {
+  margin: 2px 0 10px;
+}
+
+.qs-usage-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.qs-usage-value {
+  color: var(--text-normal);
+}
+
+.qs-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.qs-bar-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  transition: width 0.3s ease;
+}
+
+.qs-bar-warn {
+  background: var(--text-warning);
+}
+
+.qs-bar-danger {
+  background: var(--text-error);
+}
+
+.qs-journal-list {
+  margin-bottom: 10px;
+}
+
+.qs-jhead {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  padding: 0 2px 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.qs-jrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+}
+
+.qs-jrow:last-child {
+  border-bottom: none;
+}
+
+.qs-jrow-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.qs-jrow-date {
+  color: var(--text-normal);
+  white-space: nowrap;
+}
+
+.qs-jrow-meta {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.qs-jrow-device {
+  color: var(--text-muted);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  align-self: center;
+}
