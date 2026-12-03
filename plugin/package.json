@@ -1,6 +1,6 @@
 {
   "name": "quick-sync",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Синхронизация заметок Obsidian с личным сервером Quick Sync",
   "main": "main.js",
   "scripts": {
@@ -30,5 +30,6 @@
     "@scure/bip39": "^2.4.0",
     "hash-wasm": "^4.13.0",
     "node-diff3": "^4.0.0"
-  }
+  },
+  "author": "Drongo"
 }
