@@ -52,7 +52,10 @@ func (s *Store) Exists(hash string) bool {
 		return false
 	}
 	st, err := os.Stat(s.path(hash))
-	return err == nil && st.Mode().IsRegular()
+	if err != nil {
+		return false
+	}
+	return st.Mode().IsRegular()
 }
 
 // Open открывает блоб на чтение.

@@ -83,6 +83,11 @@ func do(t *testing.T, client *http.Client, method, rawURL string, body []byte, h
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, rawURL, err)
 	}
+	if response == nil {
+		// net/http не документирует такой случай, но без тела ответа
+		// проверки ниже упадут с непонятным nil pointer.
+		t.Fatalf("%s %s: пустой ответ", method, rawURL)
+	}
 	return response
 }
 

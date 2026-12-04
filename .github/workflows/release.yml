@@ -1,7 +1,7 @@
 name: Release plugin
 
 # Собирает плагин и прикладывает бандл к GitHub-релизу.
-# Тег должен совпадать с version в manifest.json.
+# Тег (с префиксом v или без) должен совпадать с version в manifest.json.
 on:
   push:
     tags:
@@ -26,10 +26,12 @@ jobs:
 
       - name: Проверить, что тег совпадает с версией манифеста
         run: |
-          tag="${GITHUB_REF_NAME}"
+          # deployctl release ставит тег с префиксом v, а в манифесте версия
+          # без него: сравниваем только номер.
+          tag="${GITHUB_REF_NAME#v}"
           version=$(node -p "require('./manifest.json').version")
           if [ "$tag" != "$version" ]; then
-            echo "Тег $tag не совпадает с версией манифеста $version" >&2
+            echo "Тег $GITHUB_REF_NAME не совпадает с версией манифеста $version" >&2
             exit 1
           fi
 

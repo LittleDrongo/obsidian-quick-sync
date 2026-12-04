@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -27,8 +28,21 @@ func main() {
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
 
-	cfg, err := config.Load(*cfgPath)
-	must(err, "конфиг")
+	if err := run(*cfgPath, build); err != nil {
+		slog.Error("quicksync: ошибка", "err", err)
+		os.Exit(1)
+	}
+	slog.Info("quicksync: остановлен")
+}
+
+// run поднимает сервер и работает до отмены контекста. Ошибки возвращаются
+// наверх: завершать процесс должен только main, поэтому проверка каждой
+// ошибки остаётся в одной ветке с использованием результата.
+func run(cfgPath string, build buildinfo.Info) error {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return fmt.Errorf("конфиг: %w", err)
+	}
 	slog.Info("quicksync: старт",
 		"version", build.Version,
 		"commit", build.Short,
@@ -38,14 +52,20 @@ func main() {
 	)
 
 	db, err := database.New(cfg.Database.Driver, cfg.Database.DSN, cfg.Database.MaxOpen)
-	must(err, "подключение к базе")
+	if err != nil {
+		return fmt.Errorf("подключение к базе: %w", err)
+	}
 	defer func() { _ = db.Close() }()
 
-	must(db.Migrate(), "миграции")
+	if err := db.Migrate(); err != nil {
+		return fmt.Errorf("миграции: %w", err)
+	}
 	slog.Info("quicksync: схема готова")
 
 	blobs, err := blob.New(cfg.Storage.BlobsDir)
-	must(err, "хранилище блобов")
+	if err != nil {
+		return fmt.Errorf("хранилище блобов: %w", err)
+	}
 
 	repo := storage.New(db.DB)
 
@@ -57,7 +77,9 @@ func main() {
 		ErrorBuffer: 8,
 		OnFull:      workpool.OnFullDropNewest,
 	})
-	must(err, "пул задач")
+	if err != nil {
+		return fmt.Errorf("пул задач: %w", err)
+	}
 	go func() {
 		for poolErr := range pool.Errors() {
 			slog.Warn("quicksync: фоновая задача", "err", poolErr)
@@ -65,7 +87,9 @@ func main() {
 	}()
 
 	server, err := api.New(cfg, repo, blobs, build.Version)
-	must(err, "api")
+	if err != nil {
+		return fmt.Errorf("api: %w", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -77,13 +101,8 @@ func main() {
 	if err := pool.Shutdown(10 * time.Second); err != nil {
 		slog.Warn("quicksync: пул задач не остановился вовремя", "err", err)
 	}
-	must(runErr, "http-сервер")
-	slog.Info("quicksync: остановлен")
-}
-
-func must(err error, what string) {
-	if err != nil {
-		slog.Error("quicksync: ошибка", "what", what, "err", err)
-		os.Exit(1)
+	if runErr != nil {
+		return fmt.Errorf("http-сервер: %w", runErr)
 	}
+	return nil
 }

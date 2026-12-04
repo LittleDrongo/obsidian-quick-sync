@@ -357,7 +357,11 @@ func (s *Server) apiCommitCreate(w http.ResponseWriter, r *http.Request) {
 
 	// Идемпотентность: повторный запрос с тем же id не создаёт дубль.
 	if done, err := s.repo.CommitExists(r.Context(), req.ID); err == nil && done {
-		commit, _ := s.repo.CommitByID(r.Context(), req.ID)
+		commit, err := s.repo.CommitByID(r.Context(), req.ID)
+		if err != nil {
+			s.fail(w, http.StatusInternalServerError, "не удалось прочитать коммит")
+			return
+		}
 		s.json(w, http.StatusOK, map[string]any{"commit": commitToDTO(commit, nil)})
 		return
 	}
@@ -392,7 +396,13 @@ func (s *Server) apiCommitCreate(w http.ResponseWriter, r *http.Request) {
 	if err := s.repo.CreateCommit(r.Context(), commit, vault.HeadCommit); err != nil {
 		if errors.Is(err, storage.ErrHeadConflict) {
 			// Кто-то успел раньше — отдаём актуальную голову, клиент смерит заново.
-			fresh, _ := s.repo.VaultByID(r.Context(), vaultID)
+			fresh, lookupErr := s.repo.VaultByID(r.Context(), vaultID)
+			if lookupErr != nil {
+				// Хранилище успели удалить: конфликта головы больше нет, но и
+				// актуальную голову показать нечем.
+				s.fail(w, http.StatusNotFound, "хранилище не найдено")
+				return
+			}
 			s.failHead(w, r, fresh)
 			return
 		}
@@ -405,11 +415,17 @@ func (s *Server) apiCommitCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) failHead(w http.ResponseWriter, r *http.Request, vault *model.Vault) {
-	response := map[string]any{"error": "голова изменилась", "head": vault.HeadCommit, "parents": []string{}}
-	if vault != nil && vault.HeadCommit != "" {
-		if commit, err := s.repo.CommitByID(r.Context(), vault.HeadCommit); err == nil {
-			response["manifest"] = commit.Manifest
-			response["parents"] = commit.Parents
+	// failHead зовут и после неудачного перечитывания хранилища, поэтому
+	// «голова изменилась» должна переживать nil: падать в ответ на конфликт
+	// хуже, чем отдать пустую голову.
+	response := map[string]any{"error": "голова изменилась", "head": "", "parents": []string{}}
+	if vault != nil {
+		response["head"] = vault.HeadCommit
+		if vault.HeadCommit != "" {
+			if commit, err := s.repo.CommitByID(r.Context(), vault.HeadCommit); err == nil {
+				response["manifest"] = commit.Manifest
+				response["parents"] = commit.Parents
+			}
 		}
 	}
 	s.json(w, http.StatusConflict, response)
