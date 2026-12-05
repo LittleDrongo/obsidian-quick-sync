@@ -43,6 +43,7 @@ if (-not $SkipPlugin) {
         node scripts/check-i18n.mjs
         if (-not $SkipTests) {
             npm run --silent test:merge
+            npm run --silent test:sync
         }
         node esbuild.config.mjs production
     }

@@ -23,7 +23,7 @@ deploy/            скрипт первичной настройки серве
 ```bash
 go build ./... && go vet ./... && go test ./internal/...
 nilaway -exclude-pkgs quicksync/plugin ./...   # plugin/node_modules — сторонний Go-код npm-пакета
-cd plugin && npm run typecheck && npm run lint && npm run test:merge
+cd plugin && npm run typecheck && npm run lint && npm run test:merge && npm run test:sync
 node scripts/check-i18n.mjs      # из plugin/
 ```
 

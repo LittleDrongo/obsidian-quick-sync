@@ -122,7 +122,8 @@ export const DEFAULT_SETTINGS: QuickSyncSettings = {
 };
 
 /** Отчёт об одном цикле синхронизации. */
-export interface SyncReport {  changed: boolean;
+export interface SyncReport {
+  changed: boolean;
   files: number;
   added: number;
   modified: number;
@@ -130,9 +131,12 @@ export interface SyncReport {  changed: boolean;
   conflicts: number;
   bytes: number;
   commitId: string;
+  /** Сколько файлов не скачалось из-за потерянного блоба. */
+  warnings: number;
 }
 
-/** Параметры KDF, лежащие на сервере рядом с конвертом. */export interface KdfParams {
+/** Параметры KDF, лежащие на сервере рядом с конвертом. */
+export interface KdfParams {
   alg: "argon2id";
   salt: string;
   m: number;

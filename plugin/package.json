@@ -1,6 +1,6 @@
 {
   "name": "quick-sync",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Синхронизация заметок Obsidian с личным сервером Quick Sync",
   "main": "main.js",
   "scripts": {
@@ -8,7 +8,8 @@
     "build": "node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test:merge": "esbuild test/merge-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=.tmp/merge-check.cjs && node .tmp/merge-check.cjs"
+    "test:merge": "esbuild test/merge-check.ts --bundle --platform=node --format=cjs --target=node20 --outfile=.tmp/merge-check.cjs && node .tmp/merge-check.cjs",
+    "test:sync": "esbuild test/sync-check.ts --bundle --platform=node --format=esm --target=node20 --alias:obsidian=./test/obsidian-stub.ts --outfile=.tmp/sync-check.mjs && node .tmp/sync-check.mjs"
   },
   "keywords": [
     "obsidian",

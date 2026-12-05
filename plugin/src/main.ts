@@ -143,6 +143,9 @@ export default class QuickSyncPlugin extends Plugin {
 
   /** Итог цикла синхронизации. */
   reportSync(report: SyncReport): void {
+    if (report.warnings > 0) {
+      new Notice(t("notice.blobWarnings", { count: report.warnings }), 12000);
+    }
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     if (!report.changed) {
       this.setStatus(t("status.synced", { time }));

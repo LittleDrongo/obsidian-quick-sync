@@ -3,7 +3,7 @@
  * Вся логика сравнения живёт здесь, сервер только хранит шифртекст.
  */
 import { normalizePath } from "obsidian";
-import { HeadConflictError, type Api } from "./api";
+import { ApiError, HeadConflictError, type Api } from "./api";
 import {
   blobKey,
   decryptBlob,
@@ -57,6 +57,11 @@ function hasBlobAddresses(manifest: Manifest): boolean {
   return Object.values(manifest.files).every((entry) => Boolean(entry.b));
 }
 
+/** Ответ сервера «блоба нет»: файл можно не скачать, но цикл ронять нельзя. */
+function isMissingBlob(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 export class SyncEngine {
   /** Пока true, события vault игнорируются: мы сами пишем файлы. */
   suppress = false;
@@ -67,6 +72,8 @@ export class SyncEngine {
   private periodicTimer: number | null = null;
   private polling = false;
   private stopped = false;
+  /** Столько файлов не скачалось в прошлом цикле: long-poll не долбит сервер. */
+  private lastWarnings = 0;
 
   constructor(private readonly plugin: QuickSyncPlugin) {}
 
@@ -140,11 +147,13 @@ export class SyncEngine {
       if (report) {
         this.plugin.settings.lastSync = Date.now();
         this.plugin.settings.lastError = "";
+        this.lastWarnings = report.warnings;
         await this.plugin.saveSettings();
         this.plugin.reportSync(report);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      this.lastWarnings = 0;
       this.plugin.settings.lastError = message;
       await this.plugin.saveSettings();
       this.plugin.setStatus(t("status.error", { msg: message }), true);
@@ -178,8 +187,8 @@ export class SyncEngine {
         if (!this.polling || this.stopped) return;
         if (head.commit && head.commit !== this.plugin.settings.baseCommit) {
           await this.run("long-poll");
-          // Ошибка синхронизации: не долбим сервер раз в секунду, ждём.
-          if (this.plugin.settings.lastError) await sleep(30000);
+          // Ошибка или недокачанные файлы: не долбим сервер раз в секунду.
+          if (this.plugin.settings.lastError || this.lastWarnings > 0) await sleep(30000);
         }
       } catch {
         await sleep(15000);
@@ -217,40 +226,24 @@ export class SyncEngine {
     const local = await this.scan();
     const files: Record<string, FileEntry> = { ...local.files };
     let conflicts = 0;
+    let warnings = 0;
 
     if (remote) {
       this.suppress = true;
       try {
-        conflicts = await this.applyRemote(base, remote, local, files, api, bKey);
+        const applied = await this.applyRemote(base, remote, local, files, api, bKey);
+        conflicts = applied.conflicts;
+        warnings = applied.warnings;
       } finally {
         this.suppress = false;
       }
     }
 
-    const changed = Object.entries(files).filter(
-      ([path, entry]) => base.files[path]?.h !== entry.h,
-    );
-    const headSame = head.commit === settings.baseCommit;
-    // Манифесты до 0.5.2 не содержали адрес блоба (b). Такой снимок нужно
-    // пересобрать, иначе другие устройства не смогут скачать файлы.
-    const needsUpgrade = Object.values(base.files).some((entry) => !entry.b);
-    if (headSame && changed.length === 0 && !needsUpgrade) {
-      return {
-        changed: false,
-        files: Object.keys(files).length,
-        added: 0,
-        modified: 0,
-        deleted: 0,
-        conflicts: 0,
-        bytes: 0,
-        commitId: settings.baseCommit,
-      };
-    }
-
-    // У каждой записи должен быть адрес блоба. Где его нет — шифруем файл
-    // (шифртекст детерминированный, поэтому адрес стабилен) и запоминаем.
-    let bytes = 0;
-    const uploads: { ctHash: string; bytes: Uint8Array }[] = [];
+    // Локальные данные нужны и для адреса блоба: шифртекст детерминированный,
+    // поэтому потерянный на сервере блоб можно загрузить заново, не трогая
+    // файл. Заодно ловим файлы, изменившиеся после сканирования.
+    const prepared = new Map<string, { entry: FileEntry; data: Uint8Array }>();
+    const toUpload = new Map<string, { ctHash: string; bytes: Uint8Array }>();
     for (const [path, entry] of Object.entries(files)) {
       const data = await this.readLocal(path);
       if (!data) continue;
@@ -264,20 +257,87 @@ export class SyncEngine {
         entry.m = stat?.mtime ?? Date.now();
         entry.b = undefined;
       }
-      if (entry.b) continue;
-      const encrypted = encryptBlob(bKey, settings.vaultId, entry.h, data);
-      entry.b = encrypted.hash;
-      uploads.push({ ctHash: encrypted.hash, bytes: encrypted.bytes });
-      this.plugin.settings.cache[path] = { h: entry.h, s: entry.s, m: entry.m, b: encrypted.hash };
+      prepared.set(path, { entry, data });
+      if (!entry.b) {
+        const sealed = encryptBlob(bKey, settings.vaultId, entry.h, data);
+        entry.b = sealed.hash;
+        toUpload.set(path, { ctHash: sealed.hash, bytes: sealed.bytes });
+      }
     }
 
-    if (uploads.length > 0) {
-      const missing = new Set(await api.missing(settings.vaultId, uploads.map((u) => u.ctHash)));
-      for (const upload of uploads) {
-        if (!missing.has(upload.ctHash)) continue;
+    // Спрашиваем сервер про все адреса, а не только про новые. В кэше мог
+    // остаться адрес от прерванной загрузки: коммит с такой ссылкой делает
+    // файл нечитаемым на всех остальных устройствах.
+    const addresses = new Set<string>();
+    for (const entry of Object.values(files)) if (entry.b) addresses.add(entry.b);
+    const missing = await this.missingBlobs(api, settings.vaultId, [...addresses]);
+
+    let blobChanged = false;
+    for (const [path, { entry, data }] of prepared) {
+      if (!entry.b || !missing.has(entry.b) || toUpload.has(path)) continue;
+      const sealed = encryptBlob(bKey, settings.vaultId, entry.h, data);
+      if (sealed.hash !== entry.b) {
+        // Кэш ссылался на другое содержимое: правим адрес и коммитим.
+        entry.b = sealed.hash;
+        blobChanged = true;
+      }
+      toUpload.set(path, { ctHash: sealed.hash, bytes: sealed.bytes });
+    }
+
+    let bytes = 0;
+    const onServer = new Set<string>();
+    for (const upload of toUpload.values()) {
+      if (missing.has(upload.ctHash)) {
         await api.putBlob(settings.vaultId, upload.ctHash, upload.bytes);
         bytes += upload.bytes.length;
       }
+      onServer.add(upload.ctHash);
+    }
+    // Кэш обновляем только после подтверждённой загрузки: иначе адрес,
+    // которого нет на сервере, переживёт неудачный цикл и следующая
+    // синхронизация поверит ему на слово.
+    for (const [path, { entry }] of prepared) {
+      if (!entry.b) continue;
+      if (missing.has(entry.b) && !onServer.has(entry.b)) continue;
+      settings.cache[path] = { h: entry.h, s: entry.s, m: entry.m, b: entry.b };
+    }
+
+    const changed = Object.entries(files).filter(
+      ([path, entry]) => base.files[path]?.h !== entry.h,
+    );
+    const headSame = head.commit === settings.baseCommit;
+    // Манифесты до 0.5.2 не содержали адрес блоба (b). Такой снимок нужно
+    // пересобрать, иначе другие устройства не смогут скачать файлы.
+    const needsUpgrade = Object.values(base.files).some((entry) => !entry.b);
+    if (headSame && changed.length === 0 && !needsUpgrade && !blobChanged) {
+      return {
+        changed: false,
+        files: Object.keys(files).length,
+        added: 0,
+        modified: 0,
+        deleted: 0,
+        conflicts,
+        bytes,
+        commitId: settings.baseCommit,
+        warnings,
+      };
+    }
+
+    // Часть облака скачать не удалось (блоб потерян). Базу не двигаем: иначе
+    // следующий скан сочтёт недокачанный файл удалённым локально и разошлёт
+    // это удаление другим устройствам.
+    if (warnings > 0) {
+      return {
+        changed: false,
+        files: Object.keys(files).length,
+        added: 0,
+        modified: 0,
+        deleted: 0,
+        conflicts,
+        bytes,
+        commitId: settings.baseCommit,
+        warnings,
+      };
     }
 
     // После слияния содержимое может совпасть с головой сервера — тогда
@@ -295,6 +355,7 @@ export class SyncEngine {
         conflicts,
         bytes,
         commitId: head.commit,
+        warnings,
       };
     }
 
@@ -337,6 +398,7 @@ export class SyncEngine {
       conflicts,
       bytes,
       commitId: commit.id,
+      warnings,
     };
   }
 
@@ -348,8 +410,9 @@ export class SyncEngine {
     files: Record<string, FileEntry>,
     api: Api,
     bKey: Uint8Array,
-  ): Promise<number> {
+  ): Promise<{ conflicts: number; warnings: number }> {
     let conflicts = 0;
+    let warnings = 0;
     const paths = new Set([...Object.keys(base.files), ...Object.keys(remote.files)]);
 
     for (const path of paths) {
@@ -357,78 +420,93 @@ export class SyncEngine {
       const r = remote.files[path];
       const l = local.files[path];
 
-      // В облаке ничего не менялось — оставляем локальное как есть.
-      if (r?.h === b?.h && Boolean(r) === Boolean(b)) continue;
+      try {
+        // В облаке ничего не менялось — оставляем локальное как есть.
+        if (r?.h === b?.h && Boolean(r) === Boolean(b)) continue;
 
-      const localChanged = l?.h !== b?.h;
+        const localChanged = l?.h !== b?.h;
 
-      // Только облако изменилось.
-      if (!localChanged) {
-        if (!r) {
-          await this.removeLocal(path);
-          delete files[path];
-        } else {
-          const data = await this.fetchPlain(api, r, bKey);
-          files[path] = await this.writeLocal(path, data);
+        // Только облако изменилось.
+        if (!localChanged) {
+          if (!r) {
+            await this.removeLocal(path);
+            delete files[path];
+          } else {
+            const data = await this.fetchPlain(api, r, bKey);
+            files[path] = await this.writeDownloaded(path, data, r);
+          }
+          continue;
         }
-        continue;
-      }
 
-      // Обе стороны, но одна удалила.
-      if (!r && l) continue; // изменён локально, удалён в облаке → воскрешаем
-      if (r && !l) {
-        const data = await this.fetchPlain(api, r, bKey);
-        files[path] = await this.writeLocal(path, data);
-        continue;
-      }
-      if (!r && !l) {
-        delete files[path];
-        continue;
-      }
-      if (r && l && r.h === l.h) continue;
+        // Обе стороны, но одна удалила.
+        if (!r && l) continue; // изменён локально, удалён в облаке → воскрешаем
+        if (r && !l) {
+          const data = await this.fetchPlain(api, r, bKey);
+          files[path] = await this.writeDownloaded(path, data, r);
+          continue;
+        }
+        if (!r && !l) {
+          delete files[path];
+          continue;
+        }
+        if (r && l && r.h === l.h) continue;
 
-      // Обе стороны изменили файл — мержим.
-      const localData = await this.readLocal(path);
-      if (!localData) {
-        const data = await this.fetchPlain(api, r, bKey);
-        files[path] = await this.writeLocal(path, data);
-        continue;
-      }
-      const remoteData = await this.fetchPlain(api, r, bKey);
+        // Обе стороны изменили файл — мержим.
+        const localData = await this.readLocal(path);
+        if (!localData) {
+          const data = await this.fetchPlain(api, r, bKey);
+          files[path] = await this.writeDownloaded(path, data, r);
+          continue;
+        }
+        const remoteData = await this.fetchPlain(api, r, bKey);
 
-      const binary = hasBinaryExt(path) || looksBinary(localData) || looksBinary(remoteData);
-      if (binary) {
+        const binary = hasBinaryExt(path) || looksBinary(localData) || looksBinary(remoteData);
+        if (binary) {
+          const copyPath = await this.conflictPath(path);
+          files[copyPath] = await this.writeLocal(copyPath, remoteData);
+          conflicts++;
+          continue;
+        }
+
+        const baseData = b ? await this.tryFetchPlain(api, b, bKey) : null;
+        if (!baseData) {
+          // Общего предка нет (первая синхронизация устройства или старая
+          // история без адресов блобов): построчно сливать не с чем, поэтому
+          // сохраняем обе версии — данные не теряются.
+          const copyPath = await this.conflictPath(path);
+          files[copyPath] = await this.writeLocal(copyPath, remoteData);
+          conflicts++;
+          continue;
+        }
+
+        const outcome = mergeText(decode(baseData), decode(localData), decode(remoteData));
+
+        if (!outcome.conflict) {
+          files[path] = await this.writeLocal(path, encode(outcome.text));
+          continue;
+        }
+
+        // Настоящий конфликт: локальный файл не трогаем, удалённый — копией.
         const copyPath = await this.conflictPath(path);
         files[copyPath] = await this.writeLocal(copyPath, remoteData);
         conflicts++;
-        continue;
+      } catch (error) {
+        if (!isMissingBlob(error)) throw error;
+        // Блоб потерян на сервере. Ронять весь цикл нельзя: одно потерянное
+        // вложение иначе блокирует синхронизацию навсегда. Локальную версию
+        // оставляем, ссылку из облака не теряем — файл может найтись на
+        // другом устройстве.
+        warnings++;
+        console.warn(
+          "Quick Sync: блоб не найден на сервере",
+          path,
+          error instanceof Error ? error.message : String(error),
+        );
+        if (!l && r) files[path] = r;
       }
-
-      const baseData = b ? await this.tryFetchPlain(api, b, bKey) : null;
-      if (!baseData) {
-        // Общего предка нет (первая синхронизация устройства или старая
-        // история без адресов блобов): построчно сливать не с чем, поэтому
-        // сохраняем обе версии — данные не теряются.
-        const copyPath = await this.conflictPath(path);
-        files[copyPath] = await this.writeLocal(copyPath, remoteData);
-        conflicts++;
-        continue;
-      }
-
-      const outcome = mergeText(decode(baseData), decode(localData), decode(remoteData));
-
-      if (!outcome.conflict) {
-        files[path] = await this.writeLocal(path, encode(outcome.text));
-        continue;
-      }
-
-      // Настоящий конфликт: локальный файл не трогаем, удалённый — копией.
-      const copyPath = await this.conflictPath(path);
-      files[copyPath] = await this.writeLocal(copyPath, remoteData);
-      conflicts++;
     }
 
-    return conflicts;
+    return { conflicts, warnings };
   }
 
   // ---------- файлы ----------
@@ -529,6 +607,29 @@ export class SyncEngine {
   private async removeLocal(path: string): Promise<void> {
     const adapter = this.adapter();
     if (await adapter.exists(path)) await adapter.remove(path);
+  }
+
+  /** Записывает скачанный файл, сохраняя адрес блоба из манифеста. */
+  private async writeDownloaded(
+    path: string,
+    data: Uint8Array,
+    remote: FileEntry,
+  ): Promise<FileEntry> {
+    const entry = await this.writeLocal(path, data);
+    // Шифртекст детерминированный: адрес из облака остаётся верным и после
+    // записи, поэтому на следующем цикле не пересчитываем его заново.
+    return remote.b ? { ...entry, b: remote.b } : entry;
+  }
+
+  /** Спрашивает сервер пачками: /have принимает не больше 5000 хэшей. */
+  private async missingBlobs(api: Api, vaultId: string, hashes: string[]): Promise<Set<string>> {
+    const missing = new Set<string>();
+    const chunk = 4000;
+    for (let start = 0; start < hashes.length; start += chunk) {
+      const part = hashes.slice(start, start + chunk);
+      for (const hash of await api.missing(vaultId, part)) missing.add(hash);
+    }
+    return missing;
   }
 
   /**

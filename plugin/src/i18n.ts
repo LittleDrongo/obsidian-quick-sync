@@ -137,6 +137,7 @@ const ru: Dict = {
   "api.headConflict": "голова хранилища изменилась",
 
   "notice.conflicts": "Quick Sync: конфликтов {count}. Рядом с файлами сохранены копии.",
+  "notice.blobWarnings": "Quick Sync: не скачалось файлов — {count}. Блоб потерян на сервере; синхронизируйте устройство, на котором эти файлы есть.",
   "notice.panelFailed": "Quick Sync: не удалось открыть панель",
   "interval.off": "выключено",
   "interval.every": "каждые {value} {unit}",
@@ -277,6 +278,7 @@ const en: Dict = {
   "api.headConflict": "storage head has changed",
 
   "notice.conflicts": "Quick Sync: {count} conflict(s). Copies were saved next to the files.",
+  "notice.blobWarnings": "Quick Sync: {count} file(s) not downloaded. The blob is missing on the server; sync a device that still has these files.",
   "notice.panelFailed": "Quick Sync: could not open the panel",
   "interval.off": "off",
   "interval.every": "every {value} {unit}",
@@ -417,6 +419,7 @@ const zh: Dict = {
   "api.headConflict": "仓库最新提交已变化",
 
   "notice.conflicts": "Quick Sync：冲突 {count} 个，文件旁已保存副本。",
+  "notice.blobWarnings": "Quick Sync：{count} 个文件未下载。服务器上的数据块丢失；请同步仍有这些文件的设备。",
   "notice.panelFailed": "Quick Sync：无法打开面板",
   "interval.off": "已关闭",
   "interval.every": "每 {value} {unit}",
