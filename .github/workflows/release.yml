@@ -1,7 +1,8 @@
 name: Release plugin
 
 # Собирает плагин и прикладывает бандл к GitHub-релизу.
-# Тег (с префиксом v или без) должен совпадать с version в manifest.json.
+# Тег обязан совпадать с version в manifest.json буквально: Obsidian качает
+# файлы из releases/download/<version>/, где версия взята из манифеста.
 on:
   push:
     tags:
@@ -26,12 +27,13 @@ jobs:
 
       - name: Проверить, что тег совпадает с версией манифеста
         run: |
-          # deployctl release ставит тег с префиксом v, а в манифесте версия
-          # без него: сравниваем только номер.
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${GITHUB_REF_NAME}"
           version=$(node -p "require('./manifest.json').version")
           if [ "$tag" != "$version" ]; then
-            echo "Тег $GITHUB_REF_NAME не совпадает с версией манифеста $version" >&2
+            echo "Тег $tag не совпадает с версией манифеста $version." >&2
+            echo "Obsidian ищет релиз по адресу releases/download/$version/, поэтому" >&2
+            echo "префикс v делает обновление плагина нерабочим. Поставьте тег" >&2
+            echo "без префикса: git tag $version && git push origin $version" >&2
             exit 1
           fi
 

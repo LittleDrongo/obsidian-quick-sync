@@ -40,6 +40,12 @@ node scripts/check-i18n.mjs      # из plugin/
    `<vault>/.obsidian/plugins/quick-sync/`.
 3. Обе части локально собирает `scripts/release.ps1` (нужен `-Vault` или
    переменная окружения `QUICKSYNC_VAULT`).
+4. Тег релиза — ровно `X.Y.Z`, без префикса `v`: Obsidian качает `main.js`
+   из `releases/download/<version>/`, где версия взята из `manifest.json`.
+   После `bump-version.mjs` ставьте тег сами: `git tag 0.7.1 && git push
+   origin 0.7.1` — `.github/workflows/release.yml` соберёт плагин и сделает
+   релиз. `deployctl release` ставит `v0.7.1`, и такой релиз Obsidian не
+   находит: обновление плагина падает с «Не удалось обновить».
 
 Obsidian читает плагины при старте, поэтому после копирования нужно нажать
 Ctrl+R в приложении — файлы на диске уже новые.
