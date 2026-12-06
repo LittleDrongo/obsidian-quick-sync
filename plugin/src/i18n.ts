@@ -107,7 +107,8 @@ const ru: Dict = {
   "pair.connected": "Quick Sync: подключено к «{name}»",
 
   "pair.errBadKey": "ключ в ссылке повреждён",
-  "pair.errLinkWithoutKey": "в этой ссылке нет ключа. Создайте ссылку в плагине на подключённом устройстве.",
+  "pair.errLinkWithoutKey": "в этой ссылке нет ключа, а он нужен: в хранилище уже есть данные или подключённые устройства. Возьмите «Ссылку для нового устройства» в плагине на подключённом устройстве.",
+  "pair.errKeyMismatch": "ключ в ссылке не подходит к хранилищу: данные зашифрованы другим ключом. Возьмите ссылку на устройстве, где подключение работает; если ключ потерян, удалите хранилище в панели и создайте заново.",
   "pair.keyCreated": "Ключ хранилища создан на этом устройстве. Подключайте другие через «Ссылку для нового устройства».",
 
   "share.title": "Подключение нового устройства",
@@ -130,6 +131,7 @@ const ru: Dict = {
   "journal.merge": "объединение",
 
   "sync.noKey": "нет ключа хранилища, подключите заново",
+  "sync.badKey": "ключ не подходит к хранилищу: данные зашифрованы другим ключом. Подключитесь по ссылке с ключом; если ключ потерян, удалите хранилище в панели и создайте заново.",
   "sync.badBlob": "повреждённый блоб: хэш не совпал",
   "sync.badManifest": "некорректный манифест",
   "sync.conflictLabel": "конфликт",
@@ -248,7 +250,8 @@ const en: Dict = {
   "pair.connected": "Quick Sync: connected to “{name}”",
 
   "pair.errBadKey": "the key in the link is damaged",
-  "pair.errLinkWithoutKey": "this link has no key. Create a link in the plugin on a connected device.",
+  "pair.errLinkWithoutKey": "this link has no key, but one is needed: the storage already has data or connected devices. Create a “New device link” in the plugin on a connected device.",
+  "pair.errKeyMismatch": "the key in this link does not match the storage: the data is encrypted with another key. Use a link from a device where the connection works; if the key is lost, delete the vault in the panel and create it again.",
   "pair.keyCreated": "The storage key was created on this device. Add other devices with “New device link”.",
 
   "share.title": "Add a new device",
@@ -271,6 +274,7 @@ const en: Dict = {
   "journal.merge": "merge",
 
   "sync.noKey": "no storage key, please connect again",
+  "sync.badKey": "the key does not match the storage: the data is encrypted with another key. Connect with a keyed link; if the key is lost, delete the vault in the panel and create it again.",
   "sync.badBlob": "damaged blob: hash mismatch",
   "sync.badManifest": "invalid manifest",
   "sync.conflictLabel": "conflict",
@@ -389,7 +393,8 @@ const zh: Dict = {
   "pair.connected": "Quick Sync：已连接到“{name}”",
 
   "pair.errBadKey": "链接中的密钥已损坏",
-  "pair.errLinkWithoutKey": "此链接没有密钥。请在已连接的设备上的插件中创建链接。",
+  "pair.errLinkWithoutKey": "此链接没有密钥，但此时需要：仓库已有数据或已连接的设备。请在已连接的设备上的插件中创建「新设备链接」。",
+  "pair.errKeyMismatch": "链接中的密钥与仓库不匹配：数据是用另一个密钥加密的。请使用连接正常的设备上的链接；如果密钥已丢失，请在面板中删除仓库并重新创建。",
   "pair.keyCreated": "仓库密钥已创建在此设备上。使用「新设备链接」添加其他设备。",
 
   "share.title": "添加新设备",
@@ -412,6 +417,7 @@ const zh: Dict = {
   "journal.merge": "合并",
 
   "sync.noKey": "缺少仓库密钥，请重新连接",
+  "sync.badKey": "密钥与仓库不匹配：数据是用另一个密钥加密的。请使用带密钥的链接连接；如果密钥已丢失，请在面板中删除仓库并重新创建。",
   "sync.badBlob": "数据块已损坏：哈希不匹配",
   "sync.badManifest": "清单文件无效",
   "sync.conflictLabel": "冲突",

@@ -294,6 +294,6 @@ export class QuickSyncSettingTab extends PluginSettingTab {
     this.plugin.engine.applyInterval();
     this.plugin.notifyUI();
     new Notice(t("settings.unpaired"));
-    this.display();
+    this.plugin.refreshSettings();
   }
 }

@@ -72,8 +72,9 @@ func TestRenderPreviews(t *testing.T) {
 		},
 		"vault.html": {
 			Title: "Заметки", Version: "0.7.0", User: user,
-			Vault:     &model.Vault{ID: "1", Name: "Заметки", HeadCommit: "f923b9ef-5375-48ed-b33c-b2c69ef39cb1"},
-			UsedBytes: "10.1 МБ", TotalUsed: "10.1 МБ", Quota: "100 ГБ",
+			Vault:         &model.Vault{ID: "1", Name: "Заметки", HeadCommit: "f923b9ef-5375-48ed-b33c-b2c69ef39cb1"},
+			InviteBlocked: true,
+			UsedBytes:     "10.1 МБ", TotalUsed: "10.1 МБ", Quota: "100 ГБ",
 			Devices: []model.Device{
 				{ID: "d1", Name: "PC · Windows", CreatedAt: time.Now()},
 				{ID: "d2", Name: "Телефон", CreatedAt: time.Now()},

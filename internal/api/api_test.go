@@ -404,6 +404,109 @@ func TestPasswordlessPairAndDeviceInvite(t *testing.T) {
 	}
 }
 
+func TestPublicVaultRequiresKey(t *testing.T) {
+	ts := newTestServer(t)
+	client := newClient(t, true)
+
+	response := form(t, client, ts.URL+"/setup", url.Values{
+		"login":    {"admin"},
+		"password": {"password123"},
+	})
+	expectStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults", map[string]string{"name": "vault"}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	vault := decode(t, response)
+	vaultID := vault["vault"].(map[string]any)["id"].(string)
+
+	// У нового хранилища ключа нет: ссылка без ключа допустима.
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults/"+vaultID+"/invites", nil, nil)
+	expectStatus(t, response, http.StatusCreated)
+	invite := decode(t, response)
+	token := invite["token"].(string)
+
+	public := getJSON(t, client, ts.URL+"/api/v1/public/vaults/"+vaultID+"?t="+url.QueryEscape(token))
+	if public["requires_key"] != false {
+		t.Fatalf("у нового хранилища requires_key = %v", public["requires_key"])
+	}
+
+	// Первое устройство подключается без конверта: ключ создаётся у него.
+	response = postJSON(t, client, ts.URL+"/api/v1/pair", map[string]string{
+		"invite":      token,
+		"device_name": "first",
+	}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	paired := decode(t, response)
+	auth := map[string]string{"Authorization": "Bearer " + paired["device_token"].(string)}
+
+	// После подключения устройства панельная ссылка без ключа уже не подойдёт.
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults/"+vaultID+"/invites", nil, auth)
+	expectStatus(t, response, http.StatusCreated)
+	secondInvite := decode(t, response)
+	secondToken := secondInvite["token"].(string)
+
+	public = getJSON(t, client, ts.URL+"/api/v1/public/vaults/"+vaultID+"?t="+url.QueryEscape(secondToken))
+	if public["requires_key"] != true {
+		t.Fatalf("у подключённого хранилища requires_key = %v", public["requires_key"])
+	}
+
+	// Задать ключ заново нельзя: старые данные остались бы за прежним ключом.
+	response = postJSON(t, client, ts.URL+"/api/v1/pair", map[string]string{
+		"invite":       secondToken,
+		"device_name":  "second",
+		"kdf":          `{"alg":"argon2id","salt":"AAAA","m":1024,"t":1,"p":1,"v":1}`,
+		"key_envelope": `{"v":1,"nonce":"AAAA","ct":"AAAA"}`,
+	}, nil)
+	expectStatus(t, response, http.StatusConflict)
+	_ = response.Body.Close()
+}
+
+func TestDeviceSelfRevoke(t *testing.T) {
+	ts := newTestServer(t)
+	client := newClient(t, true)
+
+	response := form(t, client, ts.URL+"/setup", url.Values{
+		"login":    {"admin"},
+		"password": {"password123"},
+	})
+	expectStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults", map[string]string{"name": "vault"}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	vault := decode(t, response)
+	vaultID := vault["vault"].(map[string]any)["id"].(string)
+
+	response = postJSON(t, client, ts.URL+"/api/v1/vaults/"+vaultID+"/invites", nil, nil)
+	expectStatus(t, response, http.StatusCreated)
+	invite := decode(t, response)
+	response = postJSON(t, client, ts.URL+"/api/v1/pair", map[string]string{
+		"invite":      invite["token"].(string),
+		"device_name": "phantom",
+	}, nil)
+	expectStatus(t, response, http.StatusCreated)
+	paired := decode(t, response)
+	auth := map[string]string{"Authorization": "Bearer " + paired["device_token"].(string)}
+
+	// Устройство может отозвать само себя: так клиент убирает фантом после
+	// неудачной проверки ключа.
+	response = do(t, client, http.MethodDelete, ts.URL+"/api/v1/vaults/"+vaultID+"/devices/self", nil, auth)
+	expectStatus(t, response, http.StatusOK)
+	_ = response.Body.Close()
+
+	response = do(t, client, http.MethodGet, ts.URL+"/api/v1/vaults/"+vaultID+"/head", nil, auth)
+	expectStatus(t, response, http.StatusUnauthorized)
+	_ = response.Body.Close()
+}
+
+func getJSON(t *testing.T, client *http.Client, rawURL string) map[string]any {
+	t.Helper()
+	response := do(t, client, http.MethodGet, rawURL, nil, nil)
+	expectStatus(t, response, http.StatusOK)
+	return decode(t, response)
+}
+
 func TestLoginWithoutEmail(t *testing.T) {
 	ts := newTestServer(t)
 	client := newClient(t, true)

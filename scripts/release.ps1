@@ -44,6 +44,7 @@ if (-not $SkipPlugin) {
         if (-not $SkipTests) {
             npm run --silent test:merge
             npm run --silent test:sync
+            npm run --silent test:pair
         }
         node esbuild.config.mjs production
     }

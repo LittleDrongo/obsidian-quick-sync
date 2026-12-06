@@ -640,7 +640,15 @@ export class SyncEngine {
   private async fetchPlain(api: Api, entry: FileEntry, key: Uint8Array): Promise<Uint8Array> {
     const blobHash = entry.b ?? entry.h;
     const encrypted = await api.getBlob(this.plugin.settings.vaultId, blobHash);
-    const plain = decryptBlob(key, this.plugin.settings.vaultId, entry.h, encrypted);
+    let plain: Uint8Array;
+    try {
+      plain = decryptBlob(key, this.plugin.settings.vaultId, entry.h, encrypted);
+    } catch (error) {
+      // Не прошёл тег Poly1305: ключ от другого хранилища или данные чужие.
+      // «invalid tag» пользователю ничего не говорит, поэтому переводим.
+      console.error("Quick Sync: блоб не расшифровался", blobHash, error);
+      throw new Error(t("sync.badKey"));
+    }
     if (sha256Hex(plain) !== entry.h) {
       throw new Error(t("sync.badBlob"));
     }
@@ -658,7 +666,13 @@ export class SyncEngine {
 
   private async loadManifest(hash: string, key: Uint8Array): Promise<Manifest> {
     const encrypted = await this.plugin.api().getBlob(this.plugin.settings.vaultId, hash);
-    const json = decryptManifest(key, this.plugin.settings.vaultId, encrypted);
+    let json: Uint8Array;
+    try {
+      json = decryptManifest(key, this.plugin.settings.vaultId, encrypted);
+    } catch (error) {
+      console.error("Quick Sync: манифест не расшифровался", hash, error);
+      throw new Error(t("sync.badKey"));
+    }
     const parsed = JSON.parse(decode(json)) as Manifest;
     if (!parsed || parsed.v !== 1 || typeof parsed.files !== "object") {
       throw new Error(t("sync.badManifest"));

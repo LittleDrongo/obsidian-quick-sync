@@ -51,6 +51,11 @@ export interface PublicVault {
   vault_id: string;
   name: string;
   has_key: boolean;
+  /**
+   * У хранилища уже есть ключ (конверт, история или подключённое устройство).
+   * Ссылка без ключа такому хранилищу не подойдёт. Старые серверы поле не шлют.
+   */
+  requires_key?: boolean;
   kdf: string;
   expires_at: string;
 }

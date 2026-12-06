@@ -233,6 +233,18 @@ func (s *Server) apiDeviceRevoke(w http.ResponseWriter, r *http.Request) {
 	s.json(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// apiDeviceSelfRevoke отзывает устройство его же токеном. Нужен, когда
+// спаривание не прошло проверку ключа: фантомная запись иначе останется в панели.
+func (s *Server) apiDeviceSelfRevoke(w http.ResponseWriter, r *http.Request) {
+	device := deviceFrom(r.Context())
+	if err := s.repo.RevokeDevice(r.Context(), device.ID, time.Now().UTC()); err != nil {
+		s.fail(w, http.StatusInternalServerError, "не удалось отозвать устройство")
+		return
+	}
+	s.repo.Audit(r.Context(), device.UserID, "device_revoke_self", device.ID)
+	s.json(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (s *Server) apiJournal(w http.ResponseWriter, r *http.Request) {
 	vaultID := r.PathValue("id")
 	limit := 50

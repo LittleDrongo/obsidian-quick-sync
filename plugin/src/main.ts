@@ -12,6 +12,7 @@ import { SyncView, VIEW_TYPE } from "./view";
 export default class QuickSyncPlugin extends Plugin {
   settings: QuickSyncSettings = { ...DEFAULT_SETTINGS };
   engine!: SyncEngine;
+  private settingTab: QuickSyncSettingTab | null = null;
 
   private statusEl: HTMLElement | null = null;
 
@@ -20,7 +21,8 @@ export default class QuickSyncPlugin extends Plugin {
     this.applyLanguage();
     this.engine = new SyncEngine(this);
 
-    this.addSettingTab(new QuickSyncSettingTab(this.app, this));
+    this.settingTab = new QuickSyncSettingTab(this.app, this);
+    this.addSettingTab(this.settingTab);
     this.registerView(VIEW_TYPE, (leaf) => new SyncView(leaf, this));
     this.addRibbonIcon("refresh-cw", t("ribbon.title"), () => void this.activateView());
     this.addCommand({
@@ -99,6 +101,20 @@ export default class QuickSyncPlugin extends Plugin {
   /** Применить язык из настроек (auto — как в Obsidian). */
   applyLanguage(): void {
     setLang(resolveLang(this.settings.language));
+  }
+
+  /**
+   * Перерисовать вкладку настроек. Состояние подключения меняется и снаружи
+   * вкладки (модалка «Связать с хранилищем»), а открытая вкладка об этом сама
+   * не узнаёт и продолжает показывать «не подключено».
+   */
+  refreshSettings(): void {
+    const tab = this.settingTab;
+    if (!tab) return;
+    // Obsidian 1.13+ строит вкладку из getSettingDefinitions: хватает update().
+    // На старых версиях вкладка рисуется вручную через display().
+    if (typeof tab.update === "function") tab.update();
+    else tab.display();
   }
 
   /** Обновить открытые панели. */

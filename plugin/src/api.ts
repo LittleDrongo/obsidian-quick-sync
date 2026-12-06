@@ -175,6 +175,11 @@ export class Api {
     return response.json as { token: string; url: string; expires_at: string };
   }
 
+  /** Отозвать собственное устройство: нужно, если подключение не прошло проверку. */
+  async revokeSelf(vaultId: string): Promise<void> {
+    await this.call(`/api/v1/vaults/${vaultId}/devices/self`, { method: "DELETE" });
+  }
+
   /** Публичные данные хранилища по приглашению. */
   async publicVault(vaultId: string, invite: string): Promise<PublicVault> {
     const response = await this.call(

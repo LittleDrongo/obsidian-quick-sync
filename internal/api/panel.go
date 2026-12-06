@@ -35,7 +35,10 @@ type pageData struct {
 	AdminTotal string
 	InviteURL string
 	InviteExp string
-	Quota     string
+	// InviteBlocked — по хранилищу уже подключались: ключ живёт на устройстве,
+	// поэтому ссылку из панели выдавать нельзя, она без ключа.
+	InviteBlocked bool
+	Quota         string
 }
 
 type adminUserRow struct {
@@ -354,15 +357,16 @@ func (s *Server) renderVault(w http.ResponseWriter, r *http.Request, inviteURL s
 	}
 	userUsed, _ := s.repo.UserBlobBytes(r.Context(), vault.OwnerID)
 	data := pageData{
-		Title:     vault.Name,
-		Vault:     vault,
-		UsedBytes: humanBytes(used),
-		TotalUsed: humanBytes(userUsed),
-		Quota:     humanBytes(s.cfg.Limits.UserQuotaBytes),
-		Devices:   devices,
-		Commits:   views,
-		InviteURL: inviteURL,
-		Error:     message,
+		Title:         vault.Name,
+		Vault:         vault,
+		UsedBytes:     humanBytes(used),
+		TotalUsed:     humanBytes(userUsed),
+		Quota:         humanBytes(s.cfg.Limits.UserQuotaBytes),
+		Devices:       devices,
+		Commits:       views,
+		InviteURL:     inviteURL,
+		InviteBlocked: vaultInUse(vault, devices),
+		Error:         message,
 	}
 	if !inviteExp.IsZero() {
 		data.InviteExp = inviteExp.Local().Format("15:04")
@@ -379,9 +383,10 @@ func (s *Server) pageInviteCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if vault.KeyEnvelope != "" {
+	devices, _ := s.repo.ListDevices(r.Context(), vault.ID)
+	if vaultInUse(vault, devices) {
 		s.renderVault(w, r, "", time.Time{},
-			"Хранилище подключено с ключом: ссылку для нового устройства создайте в плагине Obsidian.")
+			"Ключ хранилища уже создан на устройстве. Новое устройство добавляйте из плагина: Настройки → Quick Sync → «Ссылка для нового устройства».")
 		return
 	}
 	token := auth.RandomToken(24)

@@ -13,6 +13,7 @@ import {
   toB64,
 } from "../src/crypto";
 import { SyncEngine } from "../src/sync";
+import { t } from "../src/i18n";
 import { DEFAULT_SETTINGS, type FileEntry, type HeadResponse, type Manifest, type QuickSyncSettings, type SyncReport } from "../src/types";
 import type QuickSyncPlugin from "../src/main";
 
@@ -317,6 +318,31 @@ function sealManifest(files: Record<string, FileEntry>): { manifest: Manifest; h
   check("4: база догнала голову", settings.baseCommit === "c4", settings.baseCommit);
   check("4: без предупреждений", report?.warnings === 0, report);
   check("4: лишний коммит не создан", server.commits.size === 1, [...server.commits.keys()]);
+}
+
+// 5. Голова зашифрована другим ключом: цикл должен сказать про ключ, а не
+// вывалить техническое «invalid tag», которое пользователю ничего не объясняет.
+{
+  const vault = new MemoryVault();
+  vault.put("note.md", "заметка");
+  const other = new Uint8Array(32).fill(9);
+  const json = encode(JSON.stringify({ v: 1, files: {} }));
+  const sealed = encryptManifest(manifestKey(other), VAULT_ID, json);
+  const server = new MemoryServer();
+  server.blobs.set(sealed.hash, sealed.bytes);
+  server.commits.set("c5", { id: "c5", parents: [], manifest: sealed.hash });
+  server.headCommit = "c5";
+  const settings = settingsFor();
+
+  const report = await runCycle(settings, vault, server);
+  check("5: цикл не прошёл", report === null, report);
+  check("5: ошибка про ключ", settings.lastError === t("sync.badKey"), settings.lastError);
+  check(
+    "5: техническое invalid tag не всплыло",
+    !settings.lastError.includes("invalid tag"),
+    settings.lastError,
+  );
+  check("5: коммит не создан", server.commits.size === 1, [...server.commits.keys()]);
 }
 
 if (failed > 0) {

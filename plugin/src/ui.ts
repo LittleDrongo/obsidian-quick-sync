@@ -1,49 +1,10 @@
 /** Модалки подключения, ссылки для нового устройства, подтверждения и журнала. */
 import { App, Modal, Notice, Platform } from "obsidian";
 import { Api, ApiError } from "./api";
-import { fromB64Url, randomBytes, toB64, toB64Url } from "./crypto";
+import { toB64, toB64Url } from "./crypto";
 import { t } from "./i18n";
 import type QuickSyncPlugin from "./main";
-
-interface PairLink {
-  serverUrl: string;
-  vaultId: string;
-  invite: string;
-  /** Мастер-ключ хранилища из фрагмента ссылки; на сервер не отправляется. */
-  key?: Uint8Array;
-}
-
-/** Разбирает ссылку вида https://host/pair?v=…&t=…#k=… */
-export function parsePairLink(raw: string): PairLink {
-  const value = raw.trim();
-  if (!value) throw new Error(t("pair.errEmptyLink"));
-  const withScheme = value.includes("://") ? value : "https://" + value;
-  let url: URL;
-  try {
-    url = new URL(withScheme);
-  } catch {
-    throw new Error(t("pair.errBadLink"));
-  }
-  const vaultId = url.searchParams.get("v");
-  const invite = url.searchParams.get("t");
-  if (!vaultId || !invite) {
-    throw new Error(t("pair.errNoParams"));
-  }
-
-  const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
-  const rawKey = hash.get("k");
-  let key: Uint8Array | undefined;
-  if (rawKey) {
-    try {
-      key = fromB64Url(rawKey);
-    } catch {
-      throw new Error(t("pair.errBadKey"));
-    }
-    if (key.length !== 32) throw new Error(t("pair.errBadKey"));
-  }
-
-  return { serverUrl: url.origin, vaultId, invite, key };
-}
+import { chooseMasterKey, parsePairLink, verifyMasterKey } from "./pair";
 
 function defaultDeviceName(): string {
   if (Platform.isMobile) return t("pair.deviceMobile");
@@ -122,19 +83,8 @@ export class PairModal extends Modal {
       this.setStatus(t("pair.fetchingVault"));
       const info = await api.publicVault(link.vaultId, link.invite);
 
-      let master: Uint8Array;
-      let createdKey = false;
-      if (link.key) {
-        master = link.key;
-      } else if (!info.has_key) {
-        // Первое устройство нового хранилища: ключ создаётся здесь и остаётся
-        // только на устройствах. Сервер его не получает.
-        this.setStatus(t("pair.creatingKey"));
-        master = randomBytes(32);
-        createdKey = true;
-      } else {
-        throw new Error(t("pair.errLinkWithoutKey"));
-      }
+      const { key: master, created: createdKey } = chooseMasterKey(link, info);
+      if (createdKey) this.setStatus(t("pair.creatingKey"));
 
       this.setStatus(t("pair.pairing"));
       const paired = await api.pair({
@@ -143,6 +93,17 @@ export class PairModal extends Modal {
         kdf: "",
         key_envelope: "",
       });
+
+      // Ключ мог не подойти (чужая ссылка, старый сервер). Проверяем до
+      // сохранения настроек: иначе первая синхронизация кончится «invalid tag»,
+      // а устройство останется висеть в панели.
+      const deviceApi = new Api(link.serverUrl, paired.device_token);
+      try {
+        await verifyMasterKey(deviceApi, paired.vault_id, master);
+      } catch (error) {
+        await deviceApi.revokeSelf(paired.vault_id).catch(() => undefined);
+        throw error;
+      }
 
       const settings = this.plugin.settings;
       settings.serverUrl = link.serverUrl;
@@ -162,6 +123,9 @@ export class PairModal extends Modal {
       this.close();
       new Notice(t("pair.connected", { name: paired.vault_name ?? info.name }));
       if (createdKey) new Notice(t("pair.keyCreated"), 10000);
+      // Вкладка настроек могла быть открыта до спаривания: без перерисовки
+      // она продолжит показывать «не подключено».
+      this.plugin.refreshSettings();
       this.plugin.notifyUI();
       void this.plugin.engine.run("pair");
       this.plugin.engine.startPolling();

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -33,12 +34,26 @@ func (s *Server) apiVaultPublic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.json(w, http.StatusOK, map[string]any{
-		"vault_id":   vault.ID,
-		"name":       vault.Name,
-		"has_key":    vault.KeyEnvelope != "",
-		"kdf":        vault.KDF,
-		"expires_at": invite.ExpiresAt,
+		"vault_id":     vault.ID,
+		"name":         vault.Name,
+		"has_key":      vault.KeyEnvelope != "",
+		"requires_key": s.vaultRequiresKey(r.Context(), vault),
+		"kdf":          vault.KDF,
+		"expires_at":   invite.ExpiresAt,
 	})
+}
+
+// vaultInUse — ключ хранилища уже создан: он лежит в конверте, в истории или
+// на подключённом устройстве. Ссылка без ключа такому хранилищу не подойдёт:
+// клиент создаст второй ключ и не прочитает старые данные.
+func vaultInUse(vault *model.Vault, devices []model.Device) bool {
+	return vault.KeyEnvelope != "" || vault.HeadCommit != "" || len(devices) > 0
+}
+
+// vaultRequiresKey — то же для публичного ответа: устройства нужно перечитать.
+func (s *Server) vaultRequiresKey(ctx context.Context, vault *model.Vault) bool {
+	devices, err := s.repo.ListDevices(ctx, vault.ID)
+	return err != nil || vaultInUse(vault, devices)
 }
 
 // apiVaultKey отдаёт конверт ключа по действующему приглашению.
@@ -103,6 +118,12 @@ func (s *Server) apiPair(w http.ResponseWriter, r *http.Request) {
 	// подключении по ссылке с ключом конверт не нужен: мастер-ключ живёт на
 	// устройствах, а сервер хранит лишь шифртекст.
 	if vault.KeyEnvelope == "" && req.KeyEnvelope != "" {
+		// Подменить ключ у непустого хранилища нельзя: старые блобы останутся
+		// зашифрованными прежним, и все устройства получат «invalid tag».
+		if s.vaultRequiresKey(r.Context(), vault) {
+			s.fail(w, http.StatusConflict, "ключ уже создан на устройстве, задать его заново нельзя")
+			return
+		}
 		if req.KDF == "" {
 			s.fail(w, http.StatusBadRequest, "нужны параметры KDF")
 			return
