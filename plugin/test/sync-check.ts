@@ -345,6 +345,37 @@ function sealManifest(files: Record<string, FileEntry>): { manifest: Manifest; h
   check("5: коммит не создан", server.commits.size === 1, [...server.commits.keys()]);
 }
 
+// 6. Единственное изменение — удаление файла. Раньше такой цикл считал, что
+// «ничего не изменилось»: удаление уезжало на другие устройства только
+// вместе с какой-нибудь другой правкой.
+{
+  const vault = new MemoryVault();
+  vault.put("keep.md", "остаётся");
+  const keep = entryFor("остаётся");
+  const gone = entryFor("удалённая заметка");
+  keep.entry.m = vault.mtime("keep.md");
+
+  const base: Manifest = {
+    v: 1,
+    files: { "keep.md": { ...keep.entry }, "gone.md": { ...gone.entry } },
+  };
+  const server = new MemoryServer();
+  server.commits.set("c6", { id: "c6", parents: [], manifest: "a".repeat(64) });
+  server.headCommit = "c6";
+  const settings = settingsFor({
+    baseCommit: "c6",
+    baseManifest: base,
+    cache: { "keep.md": { ...keep.entry } },
+  });
+
+  const report = await runCycle(settings, vault, server);
+  check("6: удаление закоммичено", report?.changed === true, report);
+  check("6: удалённый файл не попал в новый манифест", !settings.baseManifest?.files["gone.md"], settings.baseManifest?.files);
+  check("6: оставшийся файл на месте", settings.baseManifest?.files["keep.md"]?.h === keep.entry.h);
+  check("6: в отчёте одно удаление", report?.deleted === 1, report);
+  check("6: создан один коммит", server.commits.size === 2, [...server.commits.keys()]);
+}
+
 if (failed > 0) {
   console.error(`провалено проверок: ${failed}`);
   process.exit(1);

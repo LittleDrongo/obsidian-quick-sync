@@ -305,11 +305,15 @@ export class SyncEngine {
     const changed = Object.entries(files).filter(
       ([path, entry]) => base.files[path]?.h !== entry.h,
     );
+    // Удаление не попадает в changed: файла уже нет в files. Проверяем
+    // пропавшие относительно базы пути отдельно, иначе цикл с одной лишь
+    // очисткой считается пустым и удаление не уезжает на другие устройства.
+    const removed = Object.keys(base.files).filter((path) => !files[path]);
     const headSame = head.commit === settings.baseCommit;
     // Манифесты до 0.5.2 не содержали адрес блоба (b). Такой снимок нужно
     // пересобрать, иначе другие устройства не смогут скачать файлы.
     const needsUpgrade = Object.values(base.files).some((entry) => !entry.b);
-    if (headSame && changed.length === 0 && !needsUpgrade && !blobChanged) {
+    if (headSame && changed.length === 0 && removed.length === 0 && !needsUpgrade && !blobChanged) {
       return {
         changed: false,
         files: Object.keys(files).length,
@@ -368,7 +372,7 @@ export class SyncEngine {
     if (head.commit && head.commit !== settings.baseCommit) parents.push(head.commit);
 
     const added = Object.keys(files).filter((p) => !base.files[p]).length;
-    const deleted = Object.keys(base.files).filter((p) => !files[p]).length;
+    const deleted = removed.length;
     const modified = changed.length - added;
 
     const commit = await api.createCommit(settings.vaultId, {
